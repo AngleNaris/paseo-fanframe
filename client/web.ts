@@ -3981,3 +3981,268 @@ export function invalidateMediaCacheEntry(key: string): void {
     });
   }
 }
+
+// ==========================================================================
+// FanFrame Fullscreen Image Lightbox Web Bridge (mirrors Paseo ZoomableViewport)
+// ==========================================================================
+
+export interface WebLightboxPoint {
+  x: number;
+  y: number;
+}
+
+export interface WebLightboxSize {
+  width: number;
+  height: number;
+}
+
+export interface WebLightboxCallbacks {
+  onResize(size: WebLightboxSize): void;
+  onWheelZoom(factor: number, focalPoint: WebLightboxPoint): void;
+  onPanStart(): boolean;
+  onPanMove(delta: WebLightboxPoint): void;
+  onPanEnd(): void;
+  onPinchUpdate(scaleFactor: number, panDelta: WebLightboxPoint, focalPoint: WebLightboxPoint): void;
+  onClick(point: WebLightboxPoint, wasDragging: boolean): void;
+  onDoubleClick(): void;
+  onEscape(): void;
+  onDraggingChange?(dragging: boolean): void;
+}
+
+interface DomPointerEvent {
+  readonly pointerId: number;
+  readonly pointerType: string;
+  readonly button: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly currentTarget: DomElement & {
+    setPointerCapture?(id: number): void;
+    hasPointerCapture?(id: number): boolean;
+    releasePointerCapture?(id: number): void;
+  };
+}
+
+interface DomWheelEvent {
+  readonly deltaY: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  preventDefault(): void;
+}
+
+interface DomMouseClickEvent {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly target: unknown;
+}
+
+interface DomKeyEvent {
+  readonly key: string;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+interface DomResizeObserverEntry {
+  readonly contentRect: { readonly width: number; readonly height: number };
+}
+interface DomResizeObserver {
+  observe(target: DomElement): void;
+  disconnect(): void;
+}
+declare const ResizeObserver:
+  | (new (cb: (entries: DomResizeObserverEntry[]) => void) => DomResizeObserver)
+  | undefined;
+
+export function setWebLightboxViewportCursor(host: unknown, cursor: "default" | "grab" | "grabbing"): void {
+  if (Platform.OS !== "web" || !host) return;
+  const el = host as DomElement;
+  el.style?.setProperty("cursor", cursor);
+}
+
+export function attachWebImageLightbox(
+  host: unknown,
+  callbacks: WebLightboxCallbacks,
+): () => void {
+  if (Platform.OS !== "web" || !host) return () => {};
+  const el = host as DomElement & {
+    setPointerCapture?(id: number): void;
+    hasPointerCapture?(id: number): boolean;
+    releasePointerCapture?(id: number): void;
+  };
+
+  el.style?.setProperty("touch-action", "none");
+  el.style?.setProperty("user-select", "none");
+
+  const reportRect = () => {
+    const rect = el.getBoundingClientRect?.();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      callbacks.onResize({ width: rect.width, height: rect.height });
+    }
+  };
+  reportRect();
+
+  let resizeObserver: DomResizeObserver | null = null;
+  if (typeof ResizeObserver === "function") {
+    resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+        callbacks.onResize({
+          width: entry.contentRect.width,
+          height: entry.contentRect.height,
+        });
+      }
+    });
+    resizeObserver.observe(el);
+  }
+  const onWindowResize = () => reportRect();
+  window.addEventListener("resize", onWindowResize);
+
+  const pointers = new Map<number, WebLightboxPoint>();
+  type GestureState =
+    | { type: "drag"; pointerId: number; startPoint: WebLightboxPoint }
+    | { type: "pinch"; distance: number; midpoint: WebLightboxPoint }
+    | null;
+  let gesture: GestureState = null;
+  let dragged = false;
+
+  const midpoint = (pts: WebLightboxPoint[]): WebLightboxPoint => ({
+    x: (pts[0]!.x + pts[1]!.x) / 2,
+    y: (pts[0]!.y + pts[1]!.y) / 2,
+  });
+  const distance = (pts: WebLightboxPoint[]): number =>
+    Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+
+  const onWheel = (raw: unknown) => {
+    const ev = raw as DomWheelEvent;
+    ev.preventDefault();
+    const rect = el.getBoundingClientRect();
+    const factor = Math.min(1.25, Math.max(0.8, Math.exp(0.01 * -ev.deltaY)));
+    callbacks.onWheelZoom(factor, {
+      x: ev.clientX - rect.left,
+      y: ev.clientY - rect.top,
+    });
+  };
+
+  const onPointerDown = (raw: unknown) => {
+    const ev = raw as DomPointerEvent;
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    if (pointers.size === 0) dragged = false;
+    try {
+      ev.currentTarget.setPointerCapture?.(ev.pointerId);
+    } catch {
+      // Ignore capture failures on synthetic events.
+    }
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const list = Array.from(pointers.values());
+    if (list.length >= 2) {
+      gesture = {
+        type: "pinch",
+        distance: Math.max(1, distance(list)),
+        midpoint: midpoint(list),
+      };
+      callbacks.onDraggingChange?.(true);
+      return;
+    }
+    const canDrag = callbacks.onPanStart();
+    gesture = {
+      type: "drag",
+      pointerId: ev.pointerId,
+      startPoint: list[0]!,
+    };
+    callbacks.onDraggingChange?.(canDrag);
+  };
+
+  const onPointerMove = (raw: unknown) => {
+    const ev = raw as DomPointerEvent;
+    if (!pointers.has(ev.pointerId)) return;
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const list = Array.from(pointers.values());
+    if (gesture?.type === "pinch" && list.length >= 2) {
+      dragged = true;
+      const nextMid = midpoint(list);
+      const nextDist = Math.max(1, distance(list));
+      const rect = el.getBoundingClientRect();
+      callbacks.onPinchUpdate(
+        nextDist / gesture.distance,
+        { x: nextMid.x - gesture.midpoint.x, y: nextMid.y - gesture.midpoint.y },
+        { x: nextMid.x - rect.left, y: nextMid.y - rect.top },
+      );
+      gesture = { type: "pinch", distance: nextDist, midpoint: nextMid };
+      return;
+    }
+    if (gesture?.type === "drag" && gesture.pointerId === ev.pointerId) {
+      const dx = ev.clientX - gesture.startPoint.x;
+      const dy = ev.clientY - gesture.startPoint.y;
+      if (Math.hypot(dx, dy) > 3) dragged = true;
+      callbacks.onPanMove({ x: dx, y: dy });
+    }
+  };
+
+  const onPointerUp = (raw: unknown) => {
+    const ev = raw as DomPointerEvent;
+    pointers.delete(ev.pointerId);
+    try {
+      if (ev.currentTarget.hasPointerCapture?.(ev.pointerId)) {
+        ev.currentTarget.releasePointerCapture?.(ev.pointerId);
+      }
+    } catch {
+      // Ignore capture release errors.
+    }
+    const remaining = Array.from(pointers.entries());
+    if (remaining.length === 1) {
+      const [id, pt] = remaining[0]!;
+      const canDrag = callbacks.onPanStart();
+      gesture = { type: "drag", pointerId: id, startPoint: pt };
+      callbacks.onDraggingChange?.(canDrag);
+      return;
+    }
+    gesture = null;
+    callbacks.onPanEnd();
+    callbacks.onDraggingChange?.(false);
+  };
+
+  const onClick = (raw: unknown) => {
+    const ev = raw as DomMouseClickEvent;
+    const wasDragging = dragged;
+    dragged = false;
+    const rect = el.getBoundingClientRect();
+    callbacks.onClick(
+      { x: ev.clientX - rect.left, y: ev.clientY - rect.top },
+      wasDragging,
+    );
+  };
+
+  const onDoubleClick = () => {
+    callbacks.onDoubleClick();
+  };
+
+  const onKeyDown = (raw: unknown) => {
+    const ev = raw as DomKeyEvent;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      callbacks.onEscape();
+    }
+  };
+
+  el.addEventListener("wheel", onWheel, { passive: false });
+  el.addEventListener("pointerdown", onPointerDown);
+  el.addEventListener("pointermove", onPointerMove);
+  el.addEventListener("pointerup", onPointerUp);
+  el.addEventListener("pointercancel", onPointerUp);
+  el.addEventListener("click", onClick);
+  el.addEventListener("dblclick", onDoubleClick);
+  window.addEventListener("keydown", onKeyDown, true);
+
+  return () => {
+    resizeObserver?.disconnect();
+    window.removeEventListener("resize", onWindowResize);
+    el.removeEventListener("wheel", onWheel, { passive: false });
+    el.removeEventListener("pointerdown", onPointerDown);
+    el.removeEventListener("pointermove", onPointerMove);
+    el.removeEventListener("pointerup", onPointerUp);
+    el.removeEventListener("pointercancel", onPointerUp);
+    el.removeEventListener("click", onClick);
+    el.removeEventListener("dblclick", onDoubleClick);
+    window.removeEventListener("keydown", onKeyDown, true);
+  };
+}

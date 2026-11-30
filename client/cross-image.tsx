@@ -6,9 +6,10 @@ import {
   useComposers,
   useRpc,
 } from "@getpaseo/plugin/client";
-import { Icon, Modal, ScrollView, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, ScrollView, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Image, Platform, Pressable, Text, View } from "react-native";
+import { FanframeImageLightbox } from "./image-lightbox";
 import {
   CROSS_FILE_READ_CHUNK_BYTES,
   CROSS_FILE_TIMELINE_KIND,
@@ -1194,9 +1195,6 @@ export function FanframeCrossFileCard({
 
   const singleImageOnly = imageFiles.length === 1 && otherFiles.length === 0;
   const maxCardW = compact ? 300 : 420;
-  const modalBox = lightbox
-    ? computeFitSize(lightbox.meta.width, lightbox.meta.height, compact ? 320 : 720, 540)
-    : null;
   const totalSize = files.reduce((sum, f) => sum + f.size, 0);
 
   return (
@@ -1286,39 +1284,19 @@ export function FanframeCrossFileCard({
         </View>
       </View>
 
-      <Modal
-        title={lightbox?.meta.name ?? "图片预览"}
+      <FanframeImageLightbox
         open={lightbox !== null}
-        onOpenChange={(open) => {
-          if (!open) setLightbox(null);
-        }}
-      >
-        <Modal.Content>
-          {lightbox && modalBox ? (
-            <View style={{ alignItems: "center", gap: 10 }}>
-              <View
-                style={{
-                  borderWidth: 1,
-                  borderColor: c.border,
-                  backgroundColor: c.surface0,
-                }}
-              >
-                <Image
-                  source={{ uri: lightbox.uri }}
-                  style={{ width: modalBox.width, height: modalBox.height }}
-                  resizeMode="contain"
-                />
-              </View>
-              <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-                {lightbox.meta.width > 0
-                  ? `${lightbox.meta.width} × ${lightbox.meta.height} · `
-                  : ""}
-                {formatBytes(lightbox.meta.size)} · {lightbox.meta.mimeType}
-              </Text>
-            </View>
-          ) : null}
-        </Modal.Content>
-      </Modal>
+        uri={lightbox?.uri ?? null}
+        title={lightbox?.meta.name ?? "图片预览"}
+        contentSize={
+          lightbox && lightbox.meta.width > 0 && lightbox.meta.height > 0
+            ? { width: lightbox.meta.width, height: lightbox.meta.height }
+            : null
+        }
+        theme={theme}
+        layout={layout}
+        onClose={() => setLightbox(null)}
+      />
     </View>
   );
 }
@@ -1337,9 +1315,6 @@ export function FanframeCrossImageCard({
 
   const single = images.length === 1;
   const maxCardW = compact ? 300 : 420;
-  const modalBox = lightbox
-    ? computeFitSize(lightbox.meta.width, lightbox.meta.height, compact ? 320 : 720, 540)
-    : null;
 
   return (
     <View style={{ alignItems: compact ? "stretch" : "flex-end", marginVertical: 4 }}>
@@ -1410,39 +1385,19 @@ export function FanframeCrossImageCard({
         </View>
       </View>
 
-      <Modal
-        title={lightbox?.meta.name ?? "图片预览"}
+      <FanframeImageLightbox
         open={lightbox !== null}
-        onOpenChange={(open) => {
-          if (!open) setLightbox(null);
-        }}
-      >
-        <Modal.Content>
-          {lightbox && modalBox ? (
-            <View style={{ alignItems: "center", gap: 10 }}>
-              <View
-                style={{
-                  borderWidth: 1,
-                  borderColor: c.border,
-                  backgroundColor: c.surface0,
-                }}
-              >
-                <Image
-                  source={{ uri: lightbox.uri }}
-                  style={{ width: modalBox.width, height: modalBox.height }}
-                  resizeMode="contain"
-                />
-              </View>
-              <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-                {lightbox.meta.width > 0
-                  ? `${lightbox.meta.width} × ${lightbox.meta.height} · `
-                  : ""}
-                {formatBytes(lightbox.meta.size)} · {lightbox.meta.mimeType}
-              </Text>
-            </View>
-          ) : null}
-        </Modal.Content>
-      </Modal>
+        uri={lightbox?.uri ?? null}
+        title={lightbox?.meta.name ?? "图片预览"}
+        contentSize={
+          lightbox && lightbox.meta.width > 0 && lightbox.meta.height > 0
+            ? { width: lightbox.meta.width, height: lightbox.meta.height }
+            : null
+        }
+        theme={theme}
+        layout={layout}
+        onClose={() => setLightbox(null)}
+      />
     </View>
   );
 }

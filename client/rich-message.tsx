@@ -4,9 +4,10 @@ import {
   useRpc,
   useSettings,
 } from "@getpaseo/plugin/client";
-import { Icon, Markdown, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, Markdown, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Image, Platform, Pressable, Text, View } from "react-native";
+import { FanframeImageLightbox } from "./image-lightbox";
 import {
   inspectMediaRpc,
   mediaAccessSettings,
@@ -1412,21 +1413,15 @@ function MediaSegmentCard({
           </Pressable>
         </View>
 
-        <Modal title={displayTitle} open={lightboxOpen} onOpenChange={setLightboxOpen}>
-          <Modal.Content scrollable={false} style={{ padding: 12 }}>
-            <View style={{ alignItems: "center", justifyContent: "center" }}>
-              <Image
-                source={{ uri: imageUri }}
-                resizeMode="contain"
-                style={{
-                  width: compact ? 320 : 860,
-                  height: compact ? 360 : 580,
-                  maxWidth: "100%",
-                }}
-              />
-            </View>
-          </Modal.Content>
-        </Modal>
+        <FanframeImageLightbox
+          open={lightboxOpen}
+          uri={imageUri}
+          title={displayTitle}
+          contentSize={imageDims ? { width: imageDims.w, height: imageDims.h } : null}
+          theme={theme}
+          layout={layout}
+          onClose={() => setLightboxOpen(false)}
+        />
       </>
     );
   }
