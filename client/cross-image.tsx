@@ -11,6 +11,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Image, Platform, Pressable, Text, View } from "react-native";
 import { FanframeImageLightbox } from "./image-lightbox";
 import {
+  MediaQueueCancelledError,
+  type MediaQueuePriority,
+  type MediaQueueSignal,
+  type MediaQueueTicket,
+  enqueueMediaTask,
+  isMediaQueueCancelledError,
+} from "./media-queue";
+import {
   CROSS_FILE_READ_CHUNK_BYTES,
   CROSS_FILE_TIMELINE_KIND,
   CROSS_FILE_TIMELINE_VERSION,
@@ -41,9 +49,12 @@ import {
   copyWebText,
   decodeUtf8Bytes,
   downloadWebFileBytes,
+  getCachedCrossImagePreviewUri,
+  hasInflightCrossImagePreview,
   openWebFilePicker,
   packCrossFileChunkPacket,
   prepareCrossFile,
+  readCachedCrossImagePreviewUri,
   readFanframePrefs,
   resolveCrossImagePreviewUri,
   revokeWebPreviewUrl,
@@ -110,17 +121,22 @@ async function readCrossFileCompleteBytes(
   meta: CrossFileMeta,
   readChunk: (input: { fileId: string; offset?: number; length?: number }) => Promise<Uint8Array>,
   onProgress?: (ratio: number) => void,
+  signal?: MediaQueueSignal,
 ): Promise<Uint8Array> {
+  if (signal?.cancelled) throw new MediaQueueCancelledError();
   if (meta.size <= CROSS_FILE_READ_CHUNK_BYTES) {
     const data = await readChunk({ fileId: meta.fileId });
+    if (signal?.cancelled) throw new MediaQueueCancelledError();
     onProgress?.(1);
     return data;
   }
   const out = new Uint8Array(meta.size);
   let offset = 0;
   while (offset < meta.size) {
+    if (signal?.cancelled) throw new MediaQueueCancelledError();
     const length = Math.min(CROSS_FILE_READ_CHUNK_BYTES, meta.size - offset);
     const part = await readChunk({ fileId: meta.fileId, offset, length });
+    if (signal?.cancelled) throw new MediaQueueCancelledError();
     if (part.byteLength === 0) break;
     out.set(part, offset);
     offset += part.byteLength;
@@ -761,6 +777,7 @@ function CrossFilePopoverBody({
 }
 
 interface ImageSlotProps {
+  agentId: string;
   cacheKey: string;
   name: string;
   mimeType: string;
@@ -769,7 +786,7 @@ interface ImageSlotProps {
   displayHeight: number;
   cropMode: "contain" | "cover";
   theme: PluginTimelineItemProps["theme"];
-  readBytes: () => Promise<Uint8Array>;
+  readBytes: (signal?: MediaQueueSignal) => Promise<Uint8Array>;
   onOpen(uri: string): void;
 }
 
@@ -778,16 +795,20 @@ function CrossImageLoadingBox({
   height,
   sizeBytes,
   theme,
+  queued = false,
 }: {
   width: number;
   height: number;
   sizeBytes: number;
   theme: PluginTimelineItemProps["theme"];
+  queued?: boolean;
 }) {
   const c = theme.colors;
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (queued) return;
+    progress.setValue(0);
     const anim = Animated.loop(
       Animated.timing(progress, {
         toValue: 1,
@@ -798,7 +819,7 @@ function CrossImageLoadingBox({
     );
     anim.start();
     return () => anim.stop();
-  }, [progress]);
+  }, [progress, queued]);
 
   const left = progress.interpolate({
     inputRange: [0, 1],
@@ -825,21 +846,24 @@ function CrossImageLoadingBox({
           position: "relative",
         }}
       >
-        <Animated.View
-          style={{
-            position: "absolute",
-            top: 0,
-            bottom: 0,
-            width: "38%",
-            left,
-            backgroundColor: c.accent,
-          }}
-        />
+        {queued ? null : (
+          <Animated.View
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              width: "38%",
+              left,
+              backgroundColor: c.accent,
+            }}
+          />
+        )}
       </View>
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6, padding: 8 }}>
         <Icon name="Image" size={18} color={c.foregroundMuted} />
         <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-          载入图片{sizeBytes > 0 ? ` · ${formatBytes(sizeBytes)}` : "..."}
+          {queued ? "等待载入" : "载入图片"}
+          {sizeBytes > 0 ? ` · ${formatBytes(sizeBytes)}` : "..."}
         </Text>
       </View>
     </View>
@@ -847,6 +871,7 @@ function CrossImageLoadingBox({
 }
 
 function SharedImageSlot({
+  agentId,
   cacheKey,
   name,
   mimeType,
@@ -859,7 +884,8 @@ function SharedImageSlot({
   onOpen,
 }: ImageSlotProps) {
   const c = theme.colors;
-  const [uri, setUri] = useState<string | null>(null);
+  const [uri, setUri] = useState<string | null>(() => getCachedCrossImagePreviewUri(cacheKey));
+  const [queued, setQueued] = useState<boolean>(true);
   const [failed, setFailed] = useState<boolean>(false);
   const [hovered, setHovered] = useState<boolean>(false);
   const [reloadTick, setReloadTick] = useState<number>(0);
@@ -870,6 +896,8 @@ function SharedImageSlot({
   useEffect(() => {
     let cancelled = false;
     setFailed(false);
+    const forceReload = reloadTick > 0;
+    const priority: MediaQueuePriority = forceReload ? "high" : "normal";
     const normalizedMime = (
       mimeType === "image/png" ||
       mimeType === "image/webp" ||
@@ -877,17 +905,98 @@ function SharedImageSlot({
         ? mimeType
         : "image/jpeg"
     ) as "image/jpeg" | "image/png" | "image/webp" | "image/gif";
-    void resolveCrossImagePreviewUri(cacheKey, normalizedMime, () => readBytesRef.current())
-      .then((resolved) => {
-        if (!cancelled) setUri(resolved);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
+
+    const memHit = forceReload ? null : getCachedCrossImagePreviewUri(cacheKey);
+    if (memHit) {
+      setUri(memHit);
+      setQueued(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (hasInflightCrossImagePreview(cacheKey)) {
+      setQueued(false);
+      void resolveCrossImagePreviewUri(cacheKey, normalizedMime, () => readBytesRef.current())
+        .then((resolved) => {
+          if (!cancelled) setUri(resolved);
+        })
+        .catch((err) => {
+          if (!cancelled && !isMediaQueueCancelledError(err)) setFailed(true);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setQueued(true);
+    let inspectTicket: MediaQueueTicket<void> | null = null;
+    let downloadTicket: MediaQueueTicket<string> | null = null;
+
+    inspectTicket = enqueueMediaTask(
+      agentId,
+      "inspect",
+      async () => {
+        if (cancelled) return;
+        if (!forceReload) {
+          const cached = await readCachedCrossImagePreviewUri(cacheKey, normalizedMime);
+          if (cancelled) return;
+          if (cached) {
+            setUri(cached);
+            setQueued(false);
+            return;
+          }
+        }
+
+        if (hasInflightCrossImagePreview(cacheKey)) {
+          setQueued(false);
+          void resolveCrossImagePreviewUri(cacheKey, normalizedMime, () => readBytesRef.current())
+            .then((resolved) => {
+              if (!cancelled) setUri(resolved);
+            })
+            .catch((err) => {
+              if (!cancelled && !isMediaQueueCancelledError(err)) setFailed(true);
+            });
+          return;
+        }
+
+        // Enqueue onto the conversation's sequential download lane BEFORE releasing inspect.
+        downloadTicket = enqueueMediaTask(
+          agentId,
+          "download",
+          async (signal) => {
+            if (cancelled || signal.cancelled) throw new MediaQueueCancelledError();
+            return resolveCrossImagePreviewUri(cacheKey, normalizedMime, () =>
+              readBytesRef.current(signal),
+            );
+          },
+          {
+            priority,
+            onStart: () => {
+              if (!cancelled) setQueued(false);
+            },
+          },
+        );
+        void downloadTicket.promise
+          .then((resolved) => {
+            if (!cancelled) setUri(resolved);
+          })
+          .catch((err) => {
+            if (!cancelled && !isMediaQueueCancelledError(err)) setFailed(true);
+          });
+      },
+      { priority },
+    );
+    void inspectTicket.promise.catch((err) => {
+      if (!cancelled && !isMediaQueueCancelledError(err)) setFailed(true);
+    });
+
     return () => {
       cancelled = true;
+      inspectTicket?.cancel();
+      downloadTicket?.cancel();
     };
-  }, [cacheKey, mimeType, reloadTick]);
+  }, [agentId, cacheKey, mimeType, reloadTick]);
 
   if (failed) {
     return (
@@ -922,6 +1031,7 @@ function SharedImageSlot({
         height={displayHeight}
         sizeBytes={size}
         theme={theme}
+        queued={queued}
       />
     );
   }
@@ -1181,6 +1291,7 @@ function SharedFileAttachmentRow({
 }
 
 export function FanframeCrossFileCard({
+  agentId,
   item,
   theme,
   layout,
@@ -1220,6 +1331,7 @@ export function FanframeCrossFileCard({
               const fit = computeFitSize(first.width, first.height, maxCardW, 340);
               return (
                 <SharedImageSlot
+                  agentId={agentId}
                   cacheKey={first.fileId}
                   name={first.name}
                   mimeType={first.mimeType}
@@ -1228,7 +1340,7 @@ export function FanframeCrossFileCard({
                   displayHeight={fit.height}
                   cropMode="contain"
                   theme={theme}
-                  readBytes={() => readCrossFileCompleteBytes(first, readChunk)}
+                  readBytes={(signal) => readCrossFileCompleteBytes(first, readChunk, undefined, signal)}
                   onOpen={(uri) => setLightbox({ meta: first, uri })}
                 />
               );
@@ -1238,6 +1350,7 @@ export function FanframeCrossFileCard({
               {imageFiles.map((img) => (
                 <SharedImageSlot
                   key={img.fileId}
+                  agentId={agentId}
                   cacheKey={img.fileId}
                   name={img.name}
                   mimeType={img.mimeType}
@@ -1246,7 +1359,7 @@ export function FanframeCrossFileCard({
                   displayHeight={compact ? 116 : 136}
                   cropMode="cover"
                   theme={theme}
-                  readBytes={() => readCrossFileCompleteBytes(img, readChunk)}
+                  readBytes={(signal) => readCrossFileCompleteBytes(img, readChunk, undefined, signal)}
                   onOpen={(uri) => setLightbox({ meta: img, uri })}
                 />
               ))}
@@ -1303,6 +1416,7 @@ export function FanframeCrossFileCard({
 
 /** Legacy v1 image-only card renderer kept for backward compatibility with older timeline entries. */
 export function FanframeCrossImageCard({
+  agentId,
   item,
   theme,
   layout,
@@ -1334,6 +1448,7 @@ export function FanframeCrossImageCard({
             const fit = computeFitSize(first.width, first.height, maxCardW, 340);
             return (
               <SharedImageSlot
+                agentId={agentId}
                 cacheKey={first.imageId}
                 name={first.name}
                 mimeType={first.mimeType}
@@ -1352,6 +1467,7 @@ export function FanframeCrossImageCard({
             {images.map((img) => (
               <SharedImageSlot
                 key={img.imageId}
+                agentId={agentId}
                 cacheKey={img.imageId}
                 name={img.name}
                 mimeType={img.mimeType}

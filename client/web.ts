@@ -3379,18 +3379,60 @@ export function encodeBytesToDataUri(bytes: Uint8Array, mimeType: string): strin
   return `data:${mimeType};base64,${out}`;
 }
 
+export function getCachedCrossImagePreviewUri(imageId: string): string | null {
+  const cached = sharedImageUrlCache.get(imageId);
+  if (!cached) return null;
+  // Refresh LRU order.
+  sharedImageUrlCache.delete(imageId);
+  sharedImageUrlCache.set(imageId, cached);
+  return cached;
+}
+
+export function hasInflightCrossImagePreview(imageId: string): boolean {
+  return sharedImagePending.has(imageId);
+}
+
+function storeCrossImagePreviewUri(
+  imageId: string,
+  bytes: Uint8Array,
+  mimeType: CrossImageMime,
+): string {
+  const uri =
+    Platform.OS === "web"
+      ? URL.createObjectURL(new Blob([bytes], { type: mimeType }))
+      : encodeBytesToDataUri(bytes, mimeType);
+  if (sharedImageUrlCache.size >= MAX_SHARED_URL_CACHE) {
+    const oldestKey = sharedImageUrlCache.keys().next().value;
+    if (oldestKey) {
+      const oldestUrl = sharedImageUrlCache.get(oldestKey);
+      sharedImageUrlCache.delete(oldestKey);
+      if (Platform.OS === "web" && oldestUrl) revokeWebPreviewUrl(oldestUrl);
+    }
+  }
+  sharedImageUrlCache.set(imageId, uri);
+  return uri;
+}
+
+export async function readCachedCrossImagePreviewUri(
+  imageId: string,
+  mimeType: CrossImageMime,
+): Promise<string | null> {
+  const cached = getCachedCrossImagePreviewUri(imageId);
+  if (cached) return cached;
+  if (Platform.OS !== "web") return null;
+  const idbKey = `cross-image::${imageId}`;
+  const diskHit = await readPersistentCachedMedia(idbKey);
+  if (!diskHit || diskHit.bytes.byteLength === 0) return null;
+  return storeCrossImagePreviewUri(imageId, diskHit.bytes, mimeType);
+}
+
 export async function resolveCrossImagePreviewUri(
   imageId: string,
   mimeType: CrossImageMime,
   readBytes: (imageId: string) => Promise<Uint8Array>,
 ): Promise<string> {
-  const cached = sharedImageUrlCache.get(imageId);
-  if (cached) {
-    // Refresh LRU order.
-    sharedImageUrlCache.delete(imageId);
-    sharedImageUrlCache.set(imageId, cached);
-    return cached;
-  }
+  const cached = getCachedCrossImagePreviewUri(imageId);
+  if (cached) return cached;
   const existing = sharedImagePending.get(imageId);
   if (existing) return existing;
 
@@ -3413,20 +3455,7 @@ export async function resolveCrossImagePreviewUri(
         );
       }
     }
-    const uri =
-      Platform.OS === "web"
-        ? URL.createObjectURL(new Blob([bytes], { type: mimeType }))
-        : encodeBytesToDataUri(bytes, mimeType);
-    if (sharedImageUrlCache.size >= MAX_SHARED_URL_CACHE) {
-      const oldestKey = sharedImageUrlCache.keys().next().value;
-      if (oldestKey) {
-        const oldestUrl = sharedImageUrlCache.get(oldestKey);
-        sharedImageUrlCache.delete(oldestKey);
-        if (Platform.OS === "web" && oldestUrl) revokeWebPreviewUrl(oldestUrl);
-      }
-    }
-    sharedImageUrlCache.set(imageId, uri);
-    return uri;
+    return storeCrossImagePreviewUri(imageId, bytes, mimeType);
   })().finally(() => {
     sharedImagePending.delete(imageId);
   });

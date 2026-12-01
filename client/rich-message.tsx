@@ -9,6 +9,14 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Image, Platform, Pressable, Text, View } from "react-native";
 import { FanframeImageLightbox } from "./image-lightbox";
 import {
+  MediaQueueCancelledError,
+  type MediaQueuePriority,
+  type MediaQueueTicket,
+  enqueueMediaTask,
+  isMediaLaneBusy,
+  isMediaQueueCancelledError,
+} from "./media-queue";
+import {
   inspectMediaRpc,
   mediaAccessSettings,
   readMediaBytesRpc,
@@ -189,6 +197,12 @@ interface InflightMediaDownload {
   promise: Promise<Uint8Array>;
   latestProgress: MediaDownloadProgress | null;
   listeners: Set<(progress: MediaDownloadProgress) => void>;
+  waiters: number;
+}
+
+interface MediaDownloadSubscription {
+  promise: Promise<Uint8Array>;
+  release(): void;
 }
 
 const inflightMediaDownloads = new Map<string, InflightMediaDownload>();
@@ -229,17 +243,23 @@ function downloadMediaWithProgress(
   agentId: string,
   path: string,
   onProgress?: (progress: MediaDownloadProgress) => void,
-): Promise<Uint8Array> {
+): MediaDownloadSubscription {
   const existing = inflightMediaDownloads.get(cacheKey);
   if (existing) {
+    existing.waiters += 1;
     if (onProgress) {
       if (existing.latestProgress) onProgress(existing.latestProgress);
       existing.listeners.add(onProgress);
-      void existing.promise.finally(() => {
-        existing.listeners.delete(onProgress);
-      });
     }
-    return existing.promise;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      if (onProgress) existing.listeners.delete(onProgress);
+      existing.waiters = Math.max(0, existing.waiters - 1);
+    };
+    void existing.promise.then(release, release);
+    return { promise: existing.promise, release };
   }
 
   const listeners = new Set<(progress: MediaDownloadProgress) => void>();
@@ -249,6 +269,15 @@ function downloadMediaWithProgress(
     promise: Promise.resolve(new Uint8Array(0)),
     latestProgress: null,
     listeners,
+    waiters: 1,
+  };
+
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (onProgress) entry.listeners.delete(onProgress);
+    entry.waiters = Math.max(0, entry.waiters - 1);
   };
 
   const emitProgress = (loaded: number, total: number) => {
@@ -262,10 +291,12 @@ function downloadMediaWithProgress(
   };
 
   const task = (async (): Promise<Uint8Array> => {
+    if (entry.waiters <= 0) throw new MediaQueueCancelledError();
     const total = meta.size;
     const useChunks = Boolean(meta.supportsChunks) && total > 256 * 1024;
     if (!useChunks) {
       const data = await readChunk({ agentId, path });
+      if (entry.waiters <= 0) throw new MediaQueueCancelledError();
       if (total > 0) emitProgress(data.byteLength, Math.max(total, data.byteLength));
       return data;
     }
@@ -275,8 +306,10 @@ function downloadMediaWithProgress(
     const out = new Uint8Array(total);
     let offset = 0;
     while (offset < total) {
+      if (entry.waiters <= 0) throw new MediaQueueCancelledError();
       const length = Math.min(chunkSize, total - offset);
       const part = await readChunk({ agentId, path, offset, length });
+      if (entry.waiters <= 0) throw new MediaQueueCancelledError();
       if (part.byteLength === 0) break;
       const copyLen = Math.min(part.byteLength, total - offset);
       out.set(part.subarray(0, copyLen), offset);
@@ -291,7 +324,8 @@ function downloadMediaWithProgress(
 
   entry.promise = task;
   inflightMediaDownloads.set(cacheKey, entry);
-  return task;
+  void task.then(release, release);
+  return { promise: task, release };
 }
 
 function resolveImageDimensions(uri: string): Promise<{ w: number; h: number } | null> {
@@ -673,9 +707,10 @@ function MediaSegmentCard({
     () => initialCached?.imageDims ?? null,
   );
   const [loading, setLoading] = useState<boolean>(() => !initialCached);
-  const [loadPhase, setLoadPhase] = useState<"inspecting" | "downloading">("inspecting");
+  const [loadPhase, setLoadPhase] = useState<"queued" | "inspecting" | "downloading">("queued");
   const [downloadProgress, setDownloadProgress] = useState<MediaDownloadProgress | null>(null);
   const [loadingBody, setLoadingBody] = useState(false);
+  const [bodyQueued, setBodyQueued] = useState(false);
   const [bodyProgress, setBodyProgress] = useState<MediaDownloadProgress | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -684,10 +719,26 @@ function MediaSegmentCard({
   const [reloadTick, setReloadTick] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
+  const mountedRef = useRef(true);
+  const bodyTicketRef = useRef<MediaQueueTicket<Uint8Array> | null>(null);
+  const bodyReleaseRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      bodyTicketRef.current?.cancel();
+      bodyTicketRef.current = null;
+      bodyReleaseRef.current?.();
+      bodyReleaseRef.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const forceReload = reloadTick > 0;
     const memHit = forceReload ? null : getMemoryCachedMedia(cacheKey);
+    const priority: MediaQueuePriority = forceReload ? "high" : "normal";
 
     const hydrateFromBytes = async (
       nextMeta: MediaMeta,
@@ -753,8 +804,15 @@ function MediaSegmentCard({
         };
       }
 
-      void (async () => {
-        try {
+      let inspectTicket: MediaQueueTicket<void> | null = null;
+      let downloadTicket: MediaQueueTicket<void> | null = null;
+      let releaseDownload: (() => void) | null = null;
+
+      inspectTicket = enqueueMediaTask(
+        agentId,
+        "inspect",
+        async () => {
+          if (cancelled) return;
           const res = await inspectMedia({ agentId, path });
           if (cancelled || !res.ok || !res.kind || !res.mime) return;
           const nextMeta: MediaMeta = {
@@ -769,41 +827,74 @@ function MediaSegmentCard({
             memHit.checkedAt = Date.now();
             return;
           }
-          // File changed on disk: refresh smoothly.
+          // File changed on disk: refresh smoothly via sequential download queue.
           invalidateMediaCacheEntry(cacheKey);
           if (nextMeta.kind === "image" || nextMeta.kind === "audio" || nextMeta.kind === "video") {
             setMeta(nextMeta);
-            setLoadPhase("downloading");
+            setLoadPhase("queued");
             setDownloadProgress(null);
             setLoading(true);
-            const data = await downloadMediaWithProgress(
-              cacheKey,
-              nextMeta,
-              readMediaBytes,
+            downloadTicket = enqueueMediaTask(
               agentId,
-              path,
-              (p) => {
-                if (!cancelled) setDownloadProgress(p);
+              "download",
+              async () => {
+                if (cancelled) return;
+                const latestMem = getMemoryCachedMedia(cacheKey);
+                if (latestMem && cacheMatchesInspect(latestMem.meta, nextMeta)) {
+                  await hydrateFromBytes(nextMeta, latestMem.bytes, latestMem.imageDims, false);
+                  return;
+                }
+                const sub = downloadMediaWithProgress(
+                  cacheKey,
+                  nextMeta,
+                  readMediaBytes,
+                  agentId,
+                  path,
+                  (p) => {
+                    if (!cancelled) setDownloadProgress(p);
+                  },
+                );
+                releaseDownload = sub.release;
+                try {
+                  const data = await sub.promise;
+                  if (cancelled) return;
+                  await hydrateFromBytes(nextMeta, data, null, true);
+                } finally {
+                  sub.release();
+                  if (releaseDownload === sub.release) releaseDownload = null;
+                }
+              },
+              {
+                priority: "low",
+                onStart: () => {
+                  if (!cancelled) setLoadPhase("downloading");
+                },
               },
             );
-            if (cancelled) return;
-            await hydrateFromBytes(nextMeta, data, null, true);
+            void downloadTicket.promise.catch(() => {
+              // Keep serving valid RAM cache on transient background refresh errors.
+            });
           } else {
             setMeta(nextMeta);
             setBytes(null);
           }
-        } catch {
-          // Keep serving valid RAM cache on transient background check errors.
-        }
-      })();
+        },
+        { priority: "low" },
+      );
+      void inspectTicket.promise.catch(() => {
+        // Keep serving valid RAM cache on transient background check errors.
+      });
 
       return () => {
         cancelled = true;
+        inspectTicket?.cancel();
+        downloadTicket?.cancel();
+        releaseDownload?.();
       };
     }
 
     setLoading(true);
-    setLoadPhase("inspecting");
+    setLoadPhase("queued");
     setDownloadProgress(null);
     setError(null);
     setBlocked(false);
@@ -812,8 +903,15 @@ function MediaSegmentCard({
     setImageUri(null);
     setImageDims(null);
 
-    void (async () => {
-      try {
+    let inspectTicket: MediaQueueTicket<void> | null = null;
+    let downloadTicket: MediaQueueTicket<void> | null = null;
+    let releaseDownload: (() => void) | null = null;
+
+    inspectTicket = enqueueMediaTask(
+      agentId,
+      "inspect",
+      async () => {
+        if (cancelled) return;
         const [res, diskHit] = await Promise.all([
           inspectMedia({ agentId, path }),
           forceReload ? Promise.resolve(null) : readPersistentCachedMedia(cacheKey),
@@ -841,19 +939,83 @@ function MediaSegmentCard({
             return;
           }
 
-          setLoadPhase("downloading");
-          const data = await downloadMediaWithProgress(
-            cacheKey,
-            nextMeta,
-            readMediaBytes,
+          // If another card is already actively downloading this exact file, attach to its stream.
+          if (inflightMediaDownloads.has(cacheKey)) {
+            setLoadPhase("downloading");
+            const sub = downloadMediaWithProgress(
+              cacheKey,
+              nextMeta,
+              readMediaBytes,
+              agentId,
+              path,
+              (p) => {
+                if (!cancelled) setDownloadProgress(p);
+              },
+            );
+            releaseDownload = sub.release;
+            void sub.promise
+              .then(async (data) => {
+                if (cancelled) return;
+                await hydrateFromBytes(nextMeta, data, null, true);
+              })
+              .catch((err) => {
+                if (!cancelled && !isMediaQueueCancelledError(err)) {
+                  setError(err instanceof Error ? err.message : "媒体加载失败");
+                  setLoading(false);
+                }
+              })
+              .finally(() => {
+                sub.release();
+                if (releaseDownload === sub.release) releaseDownload = null;
+              });
+            return;
+          }
+
+          // Enqueue onto the conversation's sequential download lane BEFORE releasing the inspect
+          // lane so cards always download in strict conversation order.
+          downloadTicket = enqueueMediaTask(
             agentId,
-            path,
-            (p) => {
-              if (!cancelled) setDownloadProgress(p);
+            "download",
+            async () => {
+              if (cancelled) return;
+              const latestMem = forceReload ? null : getMemoryCachedMedia(cacheKey);
+              if (latestMem && cacheMatchesInspect(latestMem.meta, nextMeta)) {
+                await hydrateFromBytes(nextMeta, latestMem.bytes, latestMem.imageDims, false);
+                return;
+              }
+              const sub = downloadMediaWithProgress(
+                cacheKey,
+                nextMeta,
+                readMediaBytes,
+                agentId,
+                path,
+                (p) => {
+                  if (!cancelled) setDownloadProgress(p);
+                },
+              );
+              releaseDownload = sub.release;
+              try {
+                const data = await sub.promise;
+                if (cancelled) return;
+                await hydrateFromBytes(nextMeta, data, null, true);
+              } finally {
+                sub.release();
+                if (releaseDownload === sub.release) releaseDownload = null;
+              }
+            },
+            {
+              priority,
+              onStart: () => {
+                if (!cancelled) setLoadPhase("downloading");
+              },
             },
           );
-          if (cancelled) return;
-          await hydrateFromBytes(nextMeta, data, null, true);
+          void downloadTicket.promise.catch((err) => {
+            if (!cancelled && !isMediaQueueCancelledError(err)) {
+              setError(err instanceof Error ? err.message : "媒体加载失败");
+              setLoading(false);
+            }
+          });
           return;
         }
 
@@ -868,16 +1030,28 @@ function MediaSegmentCard({
           setBytes(diskHit.bytes);
         }
         setLoading(false);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "媒体加载失败");
-          setLoading(false);
-        }
+      },
+      {
+        priority,
+        onStart: () => {
+          if (!cancelled && !isMediaLaneBusy(agentId, "download")) {
+            setLoadPhase("inspecting");
+          }
+        },
+      },
+    );
+    void inspectTicket.promise.catch((err) => {
+      if (!cancelled && !isMediaQueueCancelledError(err)) {
+        setError(err instanceof Error ? err.message : "媒体加载失败");
+        setLoading(false);
       }
-    })();
+    });
 
     return () => {
       cancelled = true;
+      inspectTicket?.cancel();
+      downloadTicket?.cancel();
+      releaseDownload?.();
     };
   }, [agentId, path, cacheKey, inspectMedia, readMediaBytes, isWeb, reloadTick]);
 
@@ -920,9 +1094,11 @@ function MediaSegmentCard({
       return;
     }
     setLoadingBody(true);
+    setBodyQueued(true);
     setBodyProgress(null);
     try {
       const diskHit = await readPersistentCachedMedia(cacheKey);
+      if (!mountedRef.current) return;
       if (diskHit && cacheMatchesInspect(diskHit.meta, meta)) {
         putMemoryCachedMedia({
           key: cacheKey,
@@ -933,14 +1109,42 @@ function MediaSegmentCard({
         setBytes(diskHit.bytes);
         return;
       }
-      const data = await downloadMediaWithProgress(
-        cacheKey,
-        meta,
-        readMediaBytes,
+      const ticket = enqueueMediaTask(
         agentId,
-        path,
-        (p) => setBodyProgress(p),
+        "download",
+        async () => {
+          const latestMem = getMemoryCachedMedia(cacheKey);
+          if (latestMem && cacheMatchesInspect(latestMem.meta, meta)) {
+            return latestMem.bytes;
+          }
+          const sub = downloadMediaWithProgress(
+            cacheKey,
+            meta,
+            readMediaBytes,
+            agentId,
+            path,
+            (p) => {
+              if (mountedRef.current) setBodyProgress(p);
+            },
+          );
+          bodyReleaseRef.current = sub.release;
+          try {
+            return await sub.promise;
+          } finally {
+            sub.release();
+            if (bodyReleaseRef.current === sub.release) bodyReleaseRef.current = null;
+          }
+        },
+        {
+          priority: "high",
+          onStart: () => {
+            if (mountedRef.current) setBodyQueued(false);
+          },
+        },
       );
+      bodyTicketRef.current = ticket;
+      const data = await ticket.promise;
+      if (!mountedRef.current) return;
       const cachedMeta: CachedMediaMeta = {
         kind: meta.kind,
         mime: meta.mime,
@@ -957,25 +1161,40 @@ function MediaSegmentCard({
       void writePersistentCachedMedia(cacheKey, cachedMeta, data);
       setBytes(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "读取文件内容失败");
+      if (mountedRef.current && !isMediaQueueCancelledError(err)) {
+        setError(err instanceof Error ? err.message : "读取文件内容失败");
+      }
     } finally {
-      setLoadingBody(false);
-      setBodyProgress(null);
+      bodyTicketRef.current = null;
+      if (mountedRef.current) {
+        setLoadingBody(false);
+        setBodyQueued(false);
+        setBodyProgress(null);
+      }
     }
   };
 
   if (loading) {
     const pctLabel =
       downloadProgress !== null ? `${Math.round(downloadProgress.ratio * 100)}%` : null;
-    const progressRatio = loadPhase === "downloading" ? (downloadProgress?.ratio ?? null) : null;
+    const progressRatio =
+      loadPhase === "queued"
+        ? 0
+        : loadPhase === "downloading"
+          ? (downloadProgress?.ratio ?? null)
+          : null;
     const phaseLabel =
-      loadPhase === "downloading"
-        ? downloadProgress
-          ? `正在下载 · ${formatByteSize(downloadProgress.loaded)} / ${formatByteSize(downloadProgress.total)} (${pctLabel})`
-          : sizeLabel
-            ? `正在下载 · ${sizeLabel}`
-            : "正在下载资源..."
-        : "正在检查资源...";
+      loadPhase === "queued"
+        ? sizeLabel
+          ? `等待载入 · ${sizeLabel}`
+          : "等待载入..."
+        : loadPhase === "downloading"
+          ? downloadProgress
+            ? `正在下载 · ${formatByteSize(downloadProgress.loaded)} / ${formatByteSize(downloadProgress.total)} (${pctLabel})`
+            : sizeLabel
+              ? `正在下载 · ${sizeLabel}`
+              : "正在下载资源..."
+          : "正在检查资源...";
     const kindIcon =
       pendingKind === "image"
         ? "Image"
@@ -1028,7 +1247,7 @@ function MediaSegmentCard({
                 flexShrink: 0,
               }}
             >
-              {sizeLabel || "载入中"}
+              {sizeLabel || (loadPhase === "queued" ? "等待载入" : "载入中")}
             </Text>
           </View>
           <View
@@ -1065,7 +1284,7 @@ function MediaSegmentCard({
                 flexShrink: 0,
               }}
             >
-              {pctLabel ?? "0:00"}
+              {loadPhase === "queued" ? "等待中" : (pctLabel ?? "0:00")}
             </Text>
             <View style={{ flex: 1, minWidth: 60, height: 24, justifyContent: "center" }}>
               <FanframeProgressBar
@@ -1539,7 +1758,7 @@ function MediaSegmentCard({
                 color={c.accent}
                 trackColor={c.surface2}
                 height={3}
-                progress={bodyProgress?.ratio ?? null}
+                progress={bodyQueued ? 0 : (bodyProgress?.ratio ?? null)}
               />
               <Text
                 style={{
@@ -1549,9 +1768,11 @@ function MediaSegmentCard({
                   fontVariant: ["tabular-nums"],
                 }}
               >
-                {bodyProgress
-                  ? `正在下载文件内容 · ${formatByteSize(bodyProgress.loaded)} / ${formatByteSize(bodyProgress.total)} (${Math.round(bodyProgress.ratio * 100)}%)`
-                  : "正在读取文件内容..."}
+                {bodyQueued
+                  ? "等待载入文件内容..."
+                  : bodyProgress
+                    ? `正在下载文件内容 · ${formatByteSize(bodyProgress.loaded)} / ${formatByteSize(bodyProgress.total)} (${Math.round(bodyProgress.ratio * 100)}%)`
+                    : "正在读取文件内容..."}
               </Text>
             </View>
           ) : bytes ? (
