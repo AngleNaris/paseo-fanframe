@@ -5,6 +5,29 @@ import {
   inferCrossFileKind,
 } from "../shared/cross-file";
 import type { MediaKind } from "../shared/media";
+import { type OpenLocalFileMode, normalizeOpenFileHref } from "../shared/open-file";
+
+export interface WebOpenFileRequest {
+  path: string;
+  agentId?: string;
+  workspaceId?: string;
+}
+
+export interface WebOpenFileResponse {
+  ok: boolean;
+  mode?: OpenLocalFileMode;
+  blocked?: boolean;
+  resolvedPath?: string;
+  error?: string;
+}
+
+export type WebOpenFileInvoker = (req: WebOpenFileRequest) => Promise<WebOpenFileResponse>;
+
+interface WebOpenFileEntry {
+  serverId: string | null;
+  resolveServerId: Promise<string | null> | null;
+  invoke: WebOpenFileInvoker;
+}
 
 export interface FanframePrefs {
   sharpCorners: boolean;
@@ -14,6 +37,7 @@ export interface FanframePrefs {
   crossImagePill: boolean;
   sidebarNavGrid: boolean;
   askQuestionPanel: boolean;
+  openChatFilesWithDefaultApp: boolean;
 }
 
 const DEFAULT_PREFS: FanframePrefs = {
@@ -24,6 +48,7 @@ const DEFAULT_PREFS: FanframePrefs = {
   crossImagePill: true,
   sidebarNavGrid: true,
   askQuestionPanel: true,
+  openChatFilesWithDefaultApp: false,
 };
 
 const STORAGE_KEY = "paseo-fanframe:prefs:v1";
@@ -150,6 +175,7 @@ interface DomIdbDatabase {
 interface FanframeWebSingleton {
   readonly version: number;
   refCount: number;
+  openFileInvokers: Map<string, WebOpenFileEntry>;
   reapply: () => void;
   teardown: () => void;
 }
@@ -161,7 +187,13 @@ declare const window: {
   };
   readonly location?: {
     readonly href?: string;
+    readonly pathname?: string;
+    readonly hash?: string;
   };
+  getSelection?(): {
+    readonly isCollapsed?: boolean;
+    toString(): string;
+  } | null;
   readonly localStorage?: {
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
@@ -314,6 +346,10 @@ export function readFanframePrefs(): FanframePrefs {
         typeof parsed.askQuestionPanel === "boolean"
           ? parsed.askQuestionPanel
           : DEFAULT_PREFS.askQuestionPanel,
+      openChatFilesWithDefaultApp:
+        typeof parsed.openChatFilesWithDefaultApp === "boolean"
+          ? parsed.openChatFilesWithDefaultApp
+          : DEFAULT_PREFS.openChatFilesWithDefaultApp,
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -1227,6 +1263,9 @@ function applyWebEnhancements(): void {
   const stopProjectTitleColors = mountProjectTitleColors();
   const stopSidebarNavGrid = activePrefs.sidebarNavGrid ? mountSidebarNavGrid() : () => {};
   const stopChatScrollGuard = mountChatScrollGuard();
+  const stopChatFileLinks = activePrefs.openChatFilesWithDefaultApp
+    ? mountChatFileLinkInterceptor()
+    : () => {};
 
   activeTeardown = () => {
     if (modeFrame) window.cancelAnimationFrame(modeFrame);
@@ -1236,6 +1275,7 @@ function applyWebEnhancements(): void {
     clearHost();
     document.documentElement.removeAttribute("data-ff-scroll-right");
     document.documentElement.style.removeProperty("--ff-scroll-right");
+    stopChatFileLinks();
     stopChatScrollGuard();
     stopSidebarNavGrid();
     stopProjectTitleColors();
@@ -1248,7 +1288,245 @@ function applyWebEnhancements(): void {
   };
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 4;
+let openFileEntrySeq = 0;
+
+function parseRouteContextFromLocation(): {
+  serverId?: string;
+  agentId?: string;
+  workspaceId?: string;
+} {
+  const pathname = window.location?.pathname ?? "";
+  const hash = window.location?.hash ?? "";
+  const href = window.location?.href ?? "";
+  const source = `${pathname} ${hash} ${href}`;
+  const decodeSafe = (value: string): string => {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  };
+  const hostMatch = source.match(/\/h\/([^/?#\s]+)/);
+  const agentMatch = source.match(/\/agent\/([^/?#\s]+)/);
+  const wsMatch = source.match(/\/workspace\/([^/?#\s]+)/);
+  return {
+    ...(hostMatch?.[1] ? { serverId: decodeSafe(hostMatch[1]) } : {}),
+    ...(agentMatch?.[1] ? { agentId: decodeSafe(agentMatch[1]) } : {}),
+    ...(wsMatch?.[1] ? { workspaceId: decodeSafe(wsMatch[1]) } : {}),
+  };
+}
+
+let webToastEl: DomElement | null = null;
+let webToastTimer = 0;
+
+function clearWebToast(): void {
+  if (webToastTimer) {
+    window.clearTimeout(webToastTimer);
+    webToastTimer = 0;
+  }
+  if (webToastEl) {
+    webToastEl.remove();
+    webToastEl = null;
+  }
+}
+
+function showWebToast(message: string, variant: "info" | "error"): void {
+  if (Platform.OS !== "web") return;
+  clearWebToast();
+  const isDark = document.documentElement.getAttribute(MODE_ATTR) !== "light";
+  const toast = document.createElement("div");
+  toast.setAttribute("data-ff-toast", "true");
+  toast.setAttribute("role", "status");
+  toast.textContent = message;
+  toast.style.setProperty("position", "fixed");
+  toast.style.setProperty("right", "18px");
+  toast.style.setProperty("bottom", "18px");
+  toast.style.setProperty("z-index", "2147483000");
+  toast.style.setProperty("max-width", "380px");
+  toast.style.setProperty("padding", "8px 12px");
+  toast.style.setProperty("font-size", "12.5px");
+  toast.style.setProperty("line-height", "1.45");
+  toast.style.setProperty("pointer-events", "none");
+  toast.style.setProperty("border-radius", "0");
+  toast.style.setProperty(
+    "background-color",
+    isDark ? "#23262d" : "#f7f8fa",
+  );
+  toast.style.setProperty(
+    "color",
+    variant === "error"
+      ? isDark
+        ? "#e06c65"
+        : "#b04138"
+      : isDark
+        ? "#d6ccbc"
+        : "#1e222a",
+  );
+  toast.style.setProperty(
+    "border",
+    variant === "error"
+      ? isDark
+        ? "1px solid rgba(224, 108, 101, 0.55)"
+        : "1px solid rgba(176, 65, 56, 0.45)"
+      : isDark
+        ? "1px solid rgba(214, 204, 188, 0.24)"
+        : "1px solid rgba(30, 34, 42, 0.2)",
+  );
+  document.body.appendChild(toast);
+  webToastEl = toast;
+  webToastTimer = window.setTimeout(() => {
+    clearWebToast();
+  }, variant === "error" ? 4200 : 3200);
+}
+
+async function resolveInvokerForServer(
+  invokers: Map<string, WebOpenFileEntry>,
+  serverId?: string,
+): Promise<WebOpenFileInvoker | null> {
+  if (invokers.size === 0) return null;
+  if (serverId) {
+    for (const entry of invokers.values()) {
+      if (entry.serverId === serverId) return entry.invoke;
+    }
+    const pending = Array.from(invokers.values())
+      .map((entry) => entry.resolveServerId)
+      .filter((p): p is Promise<string | null> => p !== null);
+    if (pending.length > 0) {
+      await Promise.allSettled(pending);
+      for (const entry of invokers.values()) {
+        if (entry.serverId === serverId) return entry.invoke;
+      }
+    }
+  }
+  if (invokers.size === 1) {
+    return invokers.values().next().value?.invoke ?? null;
+  }
+  return null;
+}
+
+function mountChatFileLinkInterceptor(): () => void {
+  if (Platform.OS !== "web") return () => {};
+
+  const onClickCapture = (rawEvent: unknown) => {
+    if (!activePrefs.openChatFilesWithDefaultApp) return;
+    const ev = rawEvent as {
+      button?: number;
+      ctrlKey?: boolean;
+      metaKey?: boolean;
+      shiftKey?: boolean;
+      altKey?: boolean;
+      defaultPrevented?: boolean;
+      target?: DomNode | null;
+      preventDefault?: () => void;
+      stopPropagation?: () => void;
+      stopImmediatePropagation?: () => void;
+    };
+    if (
+      ev.defaultPrevented ||
+      ev.button !== 0 ||
+      ev.ctrlKey ||
+      ev.metaKey ||
+      ev.shiftKey ||
+      ev.altKey
+    ) {
+      return;
+    }
+
+    const sel = window.getSelection?.();
+    if (sel && sel.isCollapsed === false && sel.toString().trim().length > 0) {
+      return;
+    }
+
+    const target = ev.target;
+    if (!target) return;
+    const el: DomElement | null =
+      target.nodeType === 1 ? (target as DomElement) : target.parentElement;
+    if (!el) return;
+
+    const anchor = el.closest("a");
+    if (!anchor) return;
+    if (!anchor.closest('[data-testid="agent-chat-scroll"]')) return;
+    if (anchor.getAttribute("download") !== null) return;
+
+    const rawHref = anchor.getAttribute("href") ?? "";
+    const normalizedPath = normalizeOpenFileHref(rawHref);
+    if (!normalizedPath) return;
+
+    const invokers = window.__paseoFanframeWeb?.openFileInvokers;
+    if (!invokers || invokers.size === 0) return;
+
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
+    ev.stopImmediatePropagation?.();
+
+    const route = parseRouteContextFromLocation();
+    void (async () => {
+      try {
+        const invoke = await resolveInvokerForServer(invokers, route.serverId);
+        if (!invoke) {
+          showWebToast("无法匹配当前会话所属主机，请稍后重试。", "error");
+          return;
+        }
+        const res = await invoke({
+          path: normalizedPath,
+          ...(route.agentId ? { agentId: route.agentId } : {}),
+          ...(route.workspaceId ? { workspaceId: route.workspaceId } : {}),
+        });
+        if (res.ok) {
+          if (res.mode === "revealed_executable") {
+            showWebToast("已打开所在目录（安全策略不直接运行可执行文件）", "info");
+          }
+          return;
+        }
+        showWebToast(res.error ?? "无法使用系统默认应用打开该文件。", "error");
+      } catch (err) {
+        showWebToast(
+          err instanceof Error ? `打开失败：${err.message}` : "无法使用系统默认应用打开该文件。",
+          "error",
+        );
+      }
+    })();
+  };
+
+  window.addEventListener("click", onClickCapture, true);
+  return () => {
+    window.removeEventListener("click", onClickCapture, true);
+    clearWebToast();
+  };
+}
+
+export function registerWebFileLinkInvoker(
+  invoke: WebOpenFileInvoker,
+  loadServerId?: () => Promise<string | null>,
+): () => void {
+  if (Platform.OS !== "web") return () => {};
+  const singleton = window.__paseoFanframeWeb;
+  if (!singleton) return () => {};
+  const key = `ff-open-${++openFileEntrySeq}`;
+  const entry: WebOpenFileEntry = {
+    serverId: null,
+    resolveServerId: null,
+    invoke,
+  };
+  if (loadServerId) {
+    entry.resolveServerId = loadServerId()
+      .then((id) => {
+        entry.serverId = id;
+        entry.resolveServerId = null;
+        return id;
+      })
+      .catch(() => {
+        entry.resolveServerId = null;
+        return null;
+      });
+  }
+  singleton.openFileInvokers.set(key, entry);
+  return () => {
+    window.__paseoFanframeWeb?.openFileInvokers.delete(key);
+  };
+}
+
+const FANFRAME_WEB_SINGLETON_VERSION = 5;
 
 export function installFanframeWeb(): () => void {
   if (Platform.OS !== "web") return () => {};
@@ -1271,8 +1549,10 @@ export function installFanframeWeb(): () => void {
   }
 
   let inheritedRefs = 0;
+  let inheritedInvokers: Map<string, WebOpenFileEntry> | undefined;
   if (existing) {
     inheritedRefs = existing.refCount;
+    inheritedInvokers = existing.openFileInvokers;
     existing.teardown();
     delete window.__paseoFanframeWeb;
   }
@@ -1281,12 +1561,14 @@ export function installFanframeWeb(): () => void {
   const singleton: FanframeWebSingleton = {
     version: FANFRAME_WEB_SINGLETON_VERSION,
     refCount: inheritedRefs + 1,
+    openFileInvokers: inheritedInvokers ?? new Map<string, WebOpenFileEntry>(),
     reapply: () => {
       activePrefs = readFanframePrefs();
       applyWebEnhancements();
     },
     teardown: () => {
       clearMediaMemoryCache();
+      clearWebToast();
       if (activeTeardown) {
         activeTeardown();
         activeTeardown = null;

@@ -48,6 +48,7 @@
 - **Interactive Question Cards** — Automatically upgrades plain-text `[1] / [2]` option prompts (e.g. Antigravity over ACP) into clickable multi-step cards with auto-advance, one-tap recommended selection, custom notes, and automatic collapse once answered.
 - **Host-Scoped Inline Media & Custom Player** — Renders ` ```fanframe-media ` blocks across **both local and remote hosts**, featuring per-conversation sequential loading queues (with waiting states, instant cache hits, high-priority user retries/expands, and auto-cancel on unmount), chunked download progress bars, 2-tier local caching (RAM LRU + persistent IndexedDB with size/mtime validation), layout-preserving loading skeletons, Paseo-matched fullscreen zoom/pan image lightbox (wheel/pinch zoom, drag pan, double-click reset, backdrop/Esc close), expandable PDF/text previews, and a custom sharp-cornered audio/video player (play/pause, drag scrubber, mute, fullscreen, download).
 - **Cross-Device File Transfer (`传文件`)** — Adds a composer `传文件` pill supporting images (auto-compressed to ≤1600px by default, with an original-quality toggle) and arbitrary files up to 50 MiB via chunked upload/download, forwarding native attachments to the active agent and rendering synchronized preview/download cards across desktop and mobile clients.
+- **Open Chat File Links with System Default App** — Optional web/desktop toggle (off by default) that intercepts unmodified left-clicks on local file links inside conversation Markdown and opens them with the host OS default app (reusing the same workspace/allowlist scope; executable/script/shortcut files such as `.exe`, `.bat`, `.ps1`, `.sh`, `.msi` reveal their containing folder instead of executing). Holding `Ctrl` or `Alt` keeps Paseo's built-in file viewer.
 
 ---
 
@@ -109,6 +110,7 @@ Every enhancement can be toggled independently in **Settings → Plugins → Fan
 | **Cross-Device File Pill (`传文件`)** | On | Chunked file & compressed image upload button in the composer track bar |
 | **3-Column Sidebar Nav Grid** | On | Compact 3-column grid for top sidebar navigation (desktop & mobile web) |
 | **Interactive AI Question Cards** | On | Upgrades `[1] / [2]` text prompts into clickable selection panels |
+| **Open Chat File Links with Default App** | Off | Opens local Markdown file links in chat via host OS default app (reveals folder for executables; `Ctrl`/`Alt` keeps Paseo viewer) |
 
 ---
 
@@ -136,7 +138,7 @@ For interactive charts, agents can call the built-in `fanframe_visualize` tool a
 
 - **No external network calls or telemetry**: Everything runs locally between your Paseo client and your own connected daemon host(s).
 - **Local storage**: Visual toggle states are stored in browser `localStorage`; cross-device uploaded files are stored under `~/.paseo/plugin-data/paseo-fanframe/shared-files/` (plus legacy `shared-images/`, auto-pruned by age and count) and forwarded as image or native file attachments to the selected agent provider.
-- **Host file reads (workspace-scoped by default)**: Inline media previews enforce server-side `realpath` containment against the active conversation's workspace directory (`agent.cwd`), bounded by an extension allowlist and per-type size limits. Files outside the active workspace are blocked from automatic inspection/reading unless the user explicitly adds their directory to the per-host allowlist, confirms from the blocked notice card, or enables the opt-in **"Allow all paths"** switch (off by default) under **Settings → Plugins → FanFrame**.
+- **Host file access (workspace-scoped by default)**: Inline media previews and the optional "Open chat file links with default app" action share the same server-side `realpath` containment against the active conversation's workspace directory, plus any user-added per-host allowlist directories or the opt-in **"Allow all paths"** switch (off by default) under **Settings → Plugins → FanFrame**. Media previews stay bounded by an extension allowlist and per-type size limits, and default-app opening never executes executable/installer/script/shortcut files directly (revealing their containing folder instead).
 - **Sandboxed visualizations**: All `fanframe_visualize` cards render inside `sandbox="allow-scripts"` iframes with `Content-Security-Policy: default-src 'none'`.
 
 ---

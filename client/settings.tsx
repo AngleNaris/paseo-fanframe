@@ -107,13 +107,13 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
       </SettingsSection>
 
       <SettingsSection
-        title="媒体预览访问范围 · Media Preview Scope"
-        info="默认仅允许服务端自动读取当前对话工作区（workspace）内的媒体/文档文件。如需预览工作区外的目录，请在此显式添加绝对路径（按当前主机独立生效）。"
+        title="媒体预览与文件打开范围 · File & Media Access Scope"
+        info="默认仅允许服务端访问当前对话工作区（workspace）内的文件，同时约束媒体预览与「系统默认应用打开对话文件链接」。如需访问工作区外的目录，请在此显式添加绝对路径（按当前主机独立生效）。"
       >
         <SettingsCard>
           {mediaSettings.status === "ready" ? (
             <SettingsSwitch
-              label="允许预览本机所有路径（跳过工作区目录限制，仍校验文件类型与体积上限）"
+              label="允许访问本机所有路径（跳过工作区目录限制；媒体预览仍校验格式与体积，可执行文件仅打开所在目录）"
               value={mediaSettings.values.allowAllPaths}
               disabled={mediaSettings.saving}
               onValueChange={(value) => {
@@ -310,6 +310,15 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
             disabled={!isWeb}
             onValueChange={(value) => {
               setPrefs(updateFanframePrefs({ askQuestionPanel: value }));
+            }}
+          />
+          <SettingsSwitch
+            label="使用系统默认应用打开对话中的文件链接"
+            hint="开启后，左键点击对话 Markdown 中的文件链接将调用当前主机系统默认应用打开（复用上方访问范围配置，.exe/.bat/.ps1 等可执行文件改为打开所在目录）；按住 Ctrl 或 Alt 点击仍使用 Paseo 内置查看器。"
+            value={prefs.openChatFilesWithDefaultApp}
+            disabled={!isWeb}
+            onValueChange={(value) => {
+              setPrefs(updateFanframePrefs({ openChatFilesWithDefaultApp: value }));
             }}
           />
         </SettingsCard>

@@ -2,6 +2,7 @@ import { defineAgentTool, type PluginServerContext } from "@getpaseo/plugin/serv
 import { z } from "zod";
 import { registerCrossFileHandlers } from "./server/cross-file";
 import { registerCrossImageHandlers } from "./server/cross-image";
+import { registerOpenFileHandlers } from "./server/open-file";
 import {
   inspectMediaRpc,
   mediaAccessSettings,
@@ -238,6 +239,7 @@ export default function contribute(server: PluginServerContext) {
   const cleanupCrossImage = registerCrossImageHandlers(server);
   const cleanupCrossFile = registerCrossFileHandlers(server);
   const mediaSettings = server.registerSettings(mediaAccessSettings);
+  const cleanupOpenFile = registerOpenFileHandlers(server, mediaSettings);
 
   const isWithinCanonicalRoot = (
     pathMod: PathModule,
@@ -451,6 +453,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   return () => {
+    cleanupOpenFile();
     cleanupCrossFile();
     cleanupCrossImage();
     removeTurnEnded();

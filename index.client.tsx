@@ -6,7 +6,8 @@ import { FanframeSettings } from "./client/settings";
 import { contributeStatusByProjectSidebarView } from "./client/sidebar-status-projects";
 import { FANFRAME_DARK_THEME, FANFRAME_LIGHT_THEME } from "./client/themes";
 import { FanframeVisualizeCard } from "./client/visualize";
-import { installFanframeWeb } from "./client/web";
+import { installFanframeWeb, registerWebFileLinkInvoker } from "./client/web";
+import { openLocalFileRpc } from "./shared/open-file";
 import {
   VISUALIZE_TIMELINE_KIND,
   VISUALIZE_TIMELINE_VERSION,
@@ -29,6 +30,14 @@ export default function contribute(client: PluginClientContext) {
     Component: FanframeVisualizeCard,
   });
   const cleanupWeb = installFanframeWeb();
+  const cleanupFileLinks = registerWebFileLinkInvoker(
+    (req) => client.rpc(openLocalFileRpc, req),
+    () =>
+      client.paseo.hosts
+        .list()
+        .then((dir) => dir.self.serverId ?? null)
+        .catch(() => null),
+  );
 
   const cleanupCrossImage = contributeCrossImage(client);
   const cleanupAskQuestion = contributeAskQuestion(client);
@@ -40,6 +49,7 @@ export default function contribute(client: PluginClientContext) {
     cleanupRichMessage();
     cleanupAskQuestion();
     cleanupCrossImage();
+    cleanupFileLinks();
     cleanupWeb();
     removeVisualizer();
     removeSettings();
