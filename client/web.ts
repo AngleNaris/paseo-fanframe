@@ -791,6 +791,13 @@ html[${MODE_ATTR}] [data-ff-sidebar-nav-grid="true"] {
   padding-right: 8px !important;
   align-items: stretch !important;
 }
+html[${MODE_ATTR}] [data-ff-sidebar-nav-custom="true"] {
+  grid-column: 1 / -1 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  margin-left: -8px !important;
+  margin-right: -8px !important;
+}
 html[${MODE_ATTR}] [data-ff-sidebar-nav-full="true"] {
   grid-column: 1 / -1 !important;
   min-width: 0 !important;
@@ -1526,7 +1533,7 @@ export function registerWebFileLinkInvoker(
   };
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 5;
+const FANFRAME_WEB_SINGLETON_VERSION = 6;
 
 export function installFanframeWeb(): () => void {
   if (Platform.OS !== "web") return () => {};
@@ -1685,6 +1692,7 @@ function mountSquareSpinners(): () => void {
 
 const SIDEBAR_NAV_ATTRS = [
   "data-ff-sidebar-nav-grid",
+  "data-ff-sidebar-nav-custom",
   "data-ff-sidebar-nav-full",
   "data-ff-sidebar-nav-cell",
   "data-ff-sidebar-nav-pad",
@@ -1698,6 +1706,8 @@ function mountSidebarNavGrid(): () => void {
 
   const HEADER_ITEM_SELECTOR =
     '[data-testid="sidebar-global-new-workspace"],[data-testid="sidebar-sessions"],[data-testid="sidebar-search"],[data-testid="sidebar-schedules"]';
+  const STANDARD_NAV_BTN_SELECTOR =
+    '[data-testid="sidebar-global-new-workspace"],[data-testid="sidebar-sessions"],[data-testid="sidebar-search"],[data-testid="sidebar-schedules"],[data-testid^="plugin-sidebar-"]';
   const tracked = new Set<DomElement>();
   const titledBtns = new Set<DomElement>();
   let frame = 0;
@@ -1809,10 +1819,15 @@ function mountSidebarNavGrid(): () => void {
       (c) => !Array.from(containers).some((other) => other !== c && other.contains?.(c)),
     );
 
-    const nextMarked = new Set<DomElement>();
+    const nextMarkedAttrs = new Map<DomElement, Set<(typeof SIDEBAR_NAV_ATTRS)[number]>>();
     const markActive = (el: DomElement, attr: (typeof SIDEBAR_NAV_ATTRS)[number]) => {
       mark(el, attr);
-      nextMarked.add(el);
+      let attrs = nextMarkedAttrs.get(el);
+      if (!attrs) {
+        attrs = new Set();
+        nextMarkedAttrs.set(el, attrs);
+      }
+      attrs.add(attr);
     };
 
     for (const gridEl of resolvedContainers) {
@@ -1823,11 +1838,23 @@ function mountSidebarNavGrid(): () => void {
 
       for (const item of items) {
         const buttons = Array.from(item.querySelectorAll('button,[role="button"]'));
-        if (buttons.length === 0) continue;
+        const standardButtons = buttons.filter((btn) => btn.matches(STANDARD_NAV_BTN_SELECTOR));
 
-        const isFullRow =
-          Boolean(item.querySelector('[data-testid="sidebar-global-new-workspace"]')) ||
-          buttons.length > 1;
+        // Preserve custom plugin header widgets (e.g. Paseo Bots) and separators untouched internally
+        // while letting them span full edge-to-edge sidebar width.
+        if (standardButtons.length === 0) {
+          markActive(item, "data-ff-sidebar-nav-custom");
+          continue;
+        }
+
+        const hasGlobalNewWorkspace = Boolean(
+          item.querySelector('[data-testid="sidebar-global-new-workspace"]'),
+        );
+        const hasMobileCloseSibling =
+          standardButtons.length === 1 &&
+          buttons.length === 2 &&
+          buttons.some((btn) => btn.parentElement === item && !btn.matches(STANDARD_NAV_BTN_SELECTOR));
+        const isFullRow = hasGlobalNewWorkspace || hasMobileCloseSibling;
 
         if (isFullRow) {
           markActive(item, "data-ff-sidebar-nav-full");
@@ -1845,7 +1872,12 @@ function mountSidebarNavGrid(): () => void {
           continue;
         }
 
-        const btn = buttons[0]!;
+        if (standardButtons.length !== 1 || buttons.length !== 1) {
+          markActive(item, "data-ff-sidebar-nav-custom");
+          continue;
+        }
+
+        const btn = standardButtons[0]!;
         markActive(item, "data-ff-sidebar-nav-cell");
 
         const rowEl = btn.parentElement;
@@ -1870,11 +1902,18 @@ function mountSidebarNavGrid(): () => void {
       }
     }
 
-    // Clear stale attributes from elements no longer part of a sidebar nav grid.
+    // Clear stale attributes from elements no longer part of a sidebar nav grid or whose role changed.
     for (const el of Array.from(tracked)) {
-      if (!nextMarked.has(el)) {
+      const activeAttrs = nextMarkedAttrs.get(el);
+      if (!activeAttrs) {
         clearElement(el);
         tracked.delete(el);
+      } else {
+        for (const attr of SIDEBAR_NAV_ATTRS) {
+          if (!activeAttrs.has(attr) && el.getAttribute(attr) !== null) {
+            el.removeAttribute(attr);
+          }
+        }
       }
     }
   };
