@@ -204,6 +204,7 @@ declare const window: {
   getComputedStyle?(el: DomElement): {
     display?: string;
     backgroundColor?: string;
+    color?: string;
     colorScheme?: string;
     position?: string;
     overflowY?: string;
@@ -213,8 +214,13 @@ declare const window: {
     borderBottomColor?: string;
     borderLeftColor?: string;
     borderTopWidth?: string;
+    getPropertyValue?(prop: string): string;
   };
-  matchMedia?(query: string): { matches: boolean };
+  matchMedia?(query: string): {
+    matches: boolean;
+    addEventListener?(type: string, listener: () => void): void;
+    removeEventListener?(type: string, listener: () => void): void;
+  };
   requestAnimationFrame(cb: () => void): number;
   cancelAnimationFrame(id: number): void;
   setTimeout(cb: () => void, ms: number): number;
@@ -382,17 +388,94 @@ export function subscribeFanframePrefs(listener: () => void): () => void {
   };
 }
 
+function parseOpaqueColorLuminance(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (
+    !trimmed ||
+    trimmed === "transparent" ||
+    trimmed === "none" ||
+    trimmed === "initial" ||
+    trimmed === "inherit"
+  ) {
+    return null;
+  }
+
+  if (trimmed.startsWith("#")) {
+    const hex = trimmed.slice(1);
+    let r: number;
+    let g: number;
+    let b: number;
+    let a = 1;
+    if (hex.length === 3 || hex.length === 4) {
+      r = parseInt(hex[0]! + hex[0]!, 16);
+      g = parseInt(hex[1]! + hex[1]!, 16);
+      b = parseInt(hex[2]! + hex[2]!, 16);
+      if (hex.length === 4) a = parseInt(hex[3]! + hex[3]!, 16) / 255;
+    } else if (hex.length === 6 || hex.length === 8) {
+      r = parseInt(hex.slice(0, 2), 16);
+      g = parseInt(hex.slice(2, 4), 16);
+      b = parseInt(hex.slice(4, 6), 16);
+      if (hex.length === 8) a = parseInt(hex.slice(6, 8), 16) / 255;
+    } else {
+      return null;
+    }
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b) || a <= 0.05) {
+      return null;
+    }
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  }
+
+  const rgbMatch = trimmed.match(
+    /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/,
+  );
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1]);
+    const g = Number(rgbMatch[2]);
+    const b = Number(rgbMatch[3]);
+    let a = 1;
+    if (rgbMatch[4] !== undefined) {
+      a = rgbMatch[4].endsWith("%") ? Number(rgbMatch[4].slice(0, -1)) / 100 : Number(rgbMatch[4]);
+    }
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b) || !Number.isFinite(a) || a <= 0.05) {
+      return null;
+    }
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  }
+
+  return null;
+}
+
 function detectDarkMode(): boolean {
   try {
-    const bg = window.getComputedStyle?.(document.body)?.backgroundColor ?? "";
-    const match = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    if (match) {
-      const r = Number(match[1]);
-      const g = Number(match[2]);
-      const b = Number(match[3]);
-      const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-      return luminance < 0.5;
+    // 1. Authoritative Paseo Unistyles theme CSS custom properties on :root.
+    const rootStyle = window.getComputedStyle?.(document.documentElement);
+    for (const prop of ["--colors-surface0", "--colors-background"]) {
+      const lum = parseOpaqueColorLuminance(rootStyle?.getPropertyValue?.(prop));
+      if (lum !== null) return lum < 0.5;
     }
+    const fgLum = parseOpaqueColorLuminance(rootStyle?.getPropertyValue?.("--colors-foreground"));
+    if (fgLum !== null) return fgLum >= 0.5;
+
+    // 2. Real rendered app surface background (skip transparent & prefer app shell over index.html body fallback).
+    const rootEl = document.querySelector("#root");
+    const rootChild =
+      rootEl?.firstChild && rootEl.firstChild.nodeType === 1
+        ? (rootEl.firstChild as DomElement)
+        : null;
+    const candidates: Array<DomElement | null> = [
+      document.querySelector('[data-testid="agent-chat-scroll"]'),
+      rootChild,
+      rootEl,
+      document.documentElement,
+      document.body,
+    ];
+    for (const el of candidates) {
+      if (!el) continue;
+      const lum = parseOpaqueColorLuminance(window.getComputedStyle?.(el)?.backgroundColor);
+      if (lum !== null) return lum < 0.5;
+    }
+
     if (window.matchMedia) {
       return window.matchMedia("(prefers-color-scheme: dark)").matches;
     }
@@ -720,7 +803,7 @@ html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-bright) { color: #d6ccbc; }
 html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-mid) { color: color-mix(in oklab, #d6ccbc 80%, #1c1e23); }
 html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-soft) { color: color-mix(in oklab, #d6ccbc 60%, #1c1e23); }
 html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-bright) { color: #1e222a; }
-html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-mid) { color: color-mix(in oklab, #1e222a 78%, #f7f8fa); }
+html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-mid) { color: color-mix(in oklab, #1e222a 72%, #f7f8fa); }
 html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-soft) { color: color-mix(in oklab, #1e222a 56%, #f7f8fa); }
 @media (forced-colors: active) {
   ::highlight(paseo-fanframe-bright),
@@ -1193,6 +1276,24 @@ function applyWebEnhancements(): void {
     attributes: true,
     attributeFilter: ["class", "style", "data-theme"],
   });
+  const headObserver = new MutationObserver((records) => {
+    for (const rec of records) {
+      const targetEl =
+        rec.target.nodeType === 1
+          ? (rec.target as DomElement)
+          : rec.target.parentElement;
+      if (targetEl?.getAttribute(STYLE_ATTR) === "true") continue;
+      scheduleSyncMode();
+      break;
+    }
+  });
+  headObserver.observe(document.head, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+  const colorSchemeMedia = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+  colorSchemeMedia?.addEventListener?.("change", scheduleSyncMode);
 
   const stopProse = activePrefs.proseLayering ? mountProseLayer() : () => {};
   const stopMotion = activePrefs.smoothMotion ? mountFanframeMotion() : () => {};
@@ -1289,6 +1390,8 @@ function applyWebEnhancements(): void {
     stopSquareSpinners();
     stopMotion();
     stopProse();
+    colorSchemeMedia?.removeEventListener?.("change", scheduleSyncMode);
+    headObserver.disconnect();
     modeObserver.disconnect();
     style.remove();
     document.documentElement.removeAttribute(MODE_ATTR);
@@ -1533,7 +1636,7 @@ export function registerWebFileLinkInvoker(
   };
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 6;
+const FANFRAME_WEB_SINGLETON_VERSION = 8;
 
 export function installFanframeWeb(): () => void {
   if (Platform.OS !== "web") return () => {};

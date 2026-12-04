@@ -1,7 +1,7 @@
 {
   "name": "paseo-fanframe",
   "private": true,
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Sharp-cornered dark and light themes with prose brightness layering, compact sidebar grid, Status-by-Project custom sidebar view, interactive question cards, cross-device file transfers, and inline media/visualization players for Paseo.",
   "license": "MIT",
   "repository": {
