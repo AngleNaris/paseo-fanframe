@@ -1,3 +1,4 @@
+import { scanRichTokens } from "../shared/rich-tokens";
 import {
   type PluginClientContext,
   type PluginTimelineItemProps,
@@ -683,7 +684,9 @@ export function contributeAskQuestion(client: PluginClientContext): () => void {
     id: "fanframe-ask-question",
     query: { itemType: "assistant_message" },
     transform: ({ item }) => {
-      const parsed = parseAskQuestionText(item.text);
+      const text = item.text ?? "";
+      if (/\[\[fanframe-viz:/i.test(text) && scanRichTokens(text).some(t => t.kind === "marker" && t.info === "fanframe-viz")) return;
+      const parsed = parseAskQuestionText(text);
       if (!parsed) return undefined;
       return {
         items: [

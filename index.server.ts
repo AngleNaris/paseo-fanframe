@@ -1,3 +1,4 @@
+import { scanRichTokens } from "./shared/rich-tokens";
 import { defineAgentTool, type PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { registerCrossFileHandlers } from "./server/cross-file";
@@ -110,7 +111,7 @@ const VISUALIZE_SKIP =
   "Skip the card if the user asks for text only or a conflicting format, if the answer is a short lookup, if the data is missing or unreliable, or if the chart would just repeat the answer without helping. Never invent values, units, or sources.";
 const GRAPHICS_FIRST =
   "If a graphic can express it, use the graphic instead of words. Encode trends and relationships with position, shape and color; keep only necessary labels, units, legends and accessible equivalents.";
-const VISUALIZE_GUIDANCE = `${VISUALIZE_WHEN}\n${VISUALIZE_SKIP}\n${GRAPHICS_FIRST}\nTo preview a local video, audio, PDF, or text file inline in your reply, emit a fenced \`\`\`fanframe-media (or \`\`\`dsh-media) block containing JSON {"path":"<absolute-path>","title":"<label>"}.`;
+const VISUALIZE_GUIDANCE = `${VISUALIZE_WHEN}\n${VISUALIZE_SKIP}\n${GRAPHICS_FIRST}\nFor local media you are already permitted to preview, use the host workflow’s media block when provided. Otherwise use a Markdown code fence with the info string fanframe-media containing JSON {"path":"<absolute-path>","title":"<label>"}.`;
 
 const TOOL_DESCRIPTION =
   "Display a lightweight, self-contained interactive HTML card in the reply. Default to one card for a reliable multi-point trend, distribution, composition, or comparison across groups; no explicit drawing request is needed. Skip short lookups, conflicting formats, unreliable data and redundant charts. Inline CSS/JavaScript, SVG and canvas are supported; external resources, requests and host APIs are not provided. The card renders only after this call succeeds.";
@@ -186,7 +187,7 @@ const visualizeTool = defineAgentTool({
 });
 
 export default function contribute(server: PluginServerContext) {
-  const removeHook = server.before("agent.session_open", ({ request }) => {
+  const removeHook = server.addHook("agent.open.before", async ({ request }) => {
     const existing = request.tools ?? [];
     const hasTool = existing.some((t) => t.name === visualizeTool.name);
     const existingPrompts = request.appendSystemPrompt ?? [];
@@ -200,12 +201,12 @@ export default function contribute(server: PluginServerContext) {
     };
   });
 
-  const removeTurnEnded = server.on("agent.turn_ended", async ({ agent }, { paseo }) => {
+  const removeTurnEnded = server.addHook("agent.turn.after", async ({ agent }, { paseo }) => {
     const queue = pendingByAgent.get(agent.id);
     if (!queue || queue.length === 0) return;
     pendingByAgent.delete(agent.id);
 
-    let recentText = "";
+    const inlineCards = new Set<string>();
     try {
       const tail = await paseo.agents.ref(agent.id).timeline.refetch({
         direction: "tail",
@@ -213,7 +214,9 @@ export default function contribute(server: PluginServerContext) {
       });
       for (const entry of tail.entries) {
         if (entry.item.type === "assistant_message" && typeof entry.item.text === "string") {
-          recentText += "\n" + entry.item.text;
+          for (const token of scanRichTokens(entry.item.text)) {
+            if (token.kind === "marker" && token.info === "fanframe-viz") inlineCards.add(token.body);
+          }
         }
       }
     } catch {
@@ -221,7 +224,7 @@ export default function contribute(server: PluginServerContext) {
     }
 
     for (const card of queue) {
-      if (recentText.includes(`[[fanframe-viz:${card.cardId}]]`)) {
+      if (inlineCards.has(card.cardId)) {
         continue;
       }
       await paseo.agents.ref(agent.id).timeline.append({

@@ -157,3 +157,9 @@ paseo plugin reload paseo-fanframe
 ## License
 
 [MIT](./LICENSE) © FanFrame contributors
+
+## Optional inline-media adapters
+
+FanFrame owns its visualization markers and renders mixed assistant replies in order. A host-scoped `paseo.rich-fence.v1` adapter can supply a component for a namespaced `*-media` fence. The adapter keeps its own RPC and file-access rules. A missing or unloaded adapter leaves the original fence readable as Markdown. No external plugin is required for FanFrame charts or native FanFrame media.
+
+`npm test` checks standalone rendering, both transformer orders when the sibling Watch checkout (or `PASEO_WATCH_SOURCE`) is available, and clean store compilation. `npm run build` runs the clean store compilation check alone.

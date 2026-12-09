@@ -1,3 +1,4 @@
+import { scanRichTokens } from "./rich-tokens";
 import { z } from "zod";
 
 export const RICH_MESSAGE_TIMELINE_KIND = "fanframe-rich-message";
@@ -14,6 +15,11 @@ export const richMessageSegmentSchema = z.discriminatedUnion("kind", [
     title: z.string().optional(),
   }),
   z.object({
+    kind: z.literal("fence"),
+    info: z.string().min(1),
+    source: z.string().min(1),
+  }),
+  z.object({
     kind: z.literal("viz"),
     cardId: z.string().min(1),
   }),
@@ -26,10 +32,6 @@ export const richMessageTimelineDataSchema = z.object({
 export type RichMessageSegment = z.infer<typeof richMessageSegmentSchema>;
 export type RichMessageTimelineData = z.infer<typeof richMessageTimelineDataSchema>;
 
-// Match fenced ```fanframe-media / ```dsh-media JSON blocks or standalone [[fanframe-viz:<id>]] lines.
-const RICH_TOKEN_RE =
-  /```(?:fanframe|dsh)-media[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*|^[ \t]*\[\[fanframe-viz:([a-z0-9-]+)\]\][ \t]*$/gim;
-
 function tryParseMediaJson(raw: string): { path: string; title?: string } | null {
   try {
     const parsed = JSON.parse(raw.trim()) as { path?: unknown; title?: unknown };
@@ -41,58 +43,32 @@ function tryParseMediaJson(raw: string): { path: string; title?: string } | null
   }
 }
 
-export function parseRichMessageSegments(text: string): RichMessageTimelineData | null {
-  if (
-    !text ||
-    (!text.includes("fanframe-media") &&
-      !text.includes("dsh-media") &&
-      !text.includes("[[fanframe-viz:"))
-  ) {
-    return null;
-  }
-
-  RICH_TOKEN_RE.lastIndex = 0;
+export function parseRichMessageSegments(
+  text: string,
+): RichMessageTimelineData | null {
+  if (!/(?:fanframe|dsh)-media|\[\[fanframe-viz:/i.test(text)) return null;
   const segments: RichMessageSegment[] = [];
   let cursor = 0;
-  let hasRich = false;
-
-  let match: RegExpExecArray | null;
-  while ((match = RICH_TOKEN_RE.exec(text)) !== null) {
-    const full = match[0]!;
-    const mediaBody = match[1];
-    const vizId = match[2];
-
-    let richSegment: RichMessageSegment | null = null;
-    if (typeof mediaBody === "string") {
-      const parsed = tryParseMediaJson(mediaBody);
-      if (parsed) {
-        richSegment = {
-          kind: "media",
-          path: parsed.path,
-          ...(parsed.title ? { title: parsed.title } : {}),
-        };
-      }
-    } else if (typeof vizId === "string" && vizId.trim()) {
-      richSegment = { kind: "viz", cardId: vizId.trim() };
+  let ownsRow = false;
+  for (const token of scanRichTokens(text)) {
+    let segment: RichMessageSegment | undefined;
+    if (token.kind === "marker" && token.info === "fanframe-viz") {
+      segment = { kind: "viz", cardId: token.body };
+      ownsRow = true;
+    } else if (token.kind === "fence" && ["fanframe-media", "dsh-media"].includes(token.info)) {
+      const media = tryParseMediaJson(token.body);
+      if (media) { segment = { kind: "media", ...media }; ownsRow = true; }
+    } else if (token.kind === "fence" && /^[a-z][a-z0-9-]*-media$/.test(token.info)) {
+      segment = { kind: "fence", info: token.info, source: text.slice(token.start, token.end) };
     }
-
-    if (!richSegment) continue;
-
-    const before = text.slice(cursor, match.index).trim();
-    if (before) {
-      segments.push({ kind: "markdown", text: before });
-    }
-    segments.push(richSegment);
-    hasRich = true;
-    cursor = match.index + full.length;
+    if (!segment) continue;
+    const before = text.slice(cursor, token.start).trim();
+    if (before) segments.push({ kind: "markdown", text: before });
+    segments.push(segment);
+    cursor = token.end;
   }
-
-  if (!hasRich) return null;
-
+  if (!ownsRow) return null;
   const tail = text.slice(cursor).trim();
-  if (tail) {
-    segments.push({ kind: "markdown", text: tail });
-  }
-
+  if (tail) segments.push({ kind: "markdown", text: tail });
   return { segments };
 }

@@ -1,3 +1,4 @@
+import { subscribeRichFences, resolveRichFence, registerRichMarkerOwner, type FenceProps } from "./rich-fence";
 import {
   type PluginClientContext,
   type PluginTimelineItemProps,
@@ -1817,12 +1818,15 @@ function InlineVizSegmentCard({
   const hostRef = useRef<unknown>(null);
   const [card, setCard] = useState<{ title: string; html: string } | null>(null);
   const [height, setHeight] = useState(180);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void fetchCard({ cardId }).then((res) => {
-      if (!cancelled && res) setCard(res);
-    });
+    setCard(null);
+    setUnavailable(false);
+    void Promise.resolve().then(() => fetchCard({ cardId })).then((res) => {
+      if (!cancelled) { setCard(res); setUnavailable(!res); }
+    }, () => { if (!cancelled) setUnavailable(true); });
     return () => {
       cancelled = true;
     };
@@ -1847,6 +1851,10 @@ function InlineVizSegmentCard({
       },
     });
   }, [card, cardId, c.accent, c.border, c.foreground, c.foregroundMuted, c.surface0]);
+
+  if (unavailable || Platform.OS !== "web") {
+    return <Text style={{ color: c.foregroundMuted }}>{unavailable ? "可视化卡片已不可用" : "请在桌面或 Web 客户端查看此图表"}</Text>;
+  }
 
   if (!card) {
     return (
@@ -1916,11 +1924,31 @@ function InlineVizSegmentCard({
   );
 }
 
+function ExternalFence({ info, ...props }: FenceProps & { info: string }) {
+  const hostId = props.host.id;
+  const [resolved, setResolved] = useState<{ hostId: string; info: string; Component: Awaited<ReturnType<typeof resolveRichFence>> }>();
+  useEffect(() => {
+    let generation = 0;
+    const refresh = () => {
+      const current = ++generation;
+      setResolved(undefined);
+      void resolveRichFence(info, hostId).then(Component => {
+        if (current === generation) setResolved({ hostId, info, Component });
+      });
+    };
+    const cleanup = subscribeRichFences(refresh);
+    refresh();
+    return () => { generation++; cleanup(); };
+  }, [info, hostId]);
+  const Component = resolved?.hostId === hostId && resolved.info === info ? resolved.Component : null;
+  return Component ? <Component {...props} /> : <Markdown>{props.source}</Markdown>;
+}
 function FanframeRichMessageCard({
   agentId,
   item,
   theme,
   layout,
+  host,
 }: PluginTimelineItemProps<RichMessageTimelineData>) {
   return (
     <View testID="fanframe-rich-message" style={{ gap: 10 }}>
@@ -1940,6 +1968,9 @@ function FanframeRichMessageCard({
             />
           );
         }
+        if (seg.kind === "fence") {
+          return <ExternalFence key={`fence-${idx}-${seg.info}`} info={seg.info} source={seg.source} agentId={agentId} theme={theme} host={host} layout={layout} />;
+        }
         return <InlineVizSegmentCard key={`viz-${idx}-${seg.cardId}`} cardId={seg.cardId} theme={theme} />;
       })}
     </View>
@@ -1947,6 +1978,9 @@ function FanframeRichMessageCard({
 }
 
 export function contributeRichMessage(client: PluginClientContext): () => void {
+  let hostId: string | null = null;
+  if (client.paseo) void Promise.resolve().then(() => client.paseo.hosts.list()).then(dir => { hostId = dir.self.serverId ?? null; }, () => {});
+  const removeMarkerOwner = registerRichMarkerOwner("fanframe-viz", () => hostId);
   const removeTransformer = client.addTimelineTransformer({
     id: "fanframe-rich-message",
     query: { itemType: "assistant_message" },
@@ -1976,5 +2010,6 @@ export function contributeRichMessage(client: PluginClientContext): () => void {
   return () => {
     removeRenderer();
     removeTransformer();
+    removeMarkerOwner();
   };
 }
