@@ -492,7 +492,7 @@ export function FanframeImageLightbox({
           }}
         >
           {loadFailed ? (
-            <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>无法加载图片</Text>
+            <Text style={{ color: "#d6ccbc", fontSize: 13 }}>无法加载图片</Text>
           ) : isImageReady && fittedContent ? (
             <View
               pointerEvents="none"

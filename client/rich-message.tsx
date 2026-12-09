@@ -43,6 +43,8 @@ import {
   encodeBytesToDataUri,
   getMemoryCachedMedia,
   invalidateMediaCacheEntry,
+  isDarkColor,
+  syncFanframeThemeMode,
   mountVisualizeCard,
   mountWebMediaElement,
   putMemoryCachedMedia,
@@ -172,16 +174,6 @@ function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function isDarkHex(hex: string): boolean {
-  const clean = hex.replace("#", "").trim();
-  if (clean.length !== 6) return true;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  if ([r, g, b].some(Number.isNaN)) return true;
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
 }
 
 interface MediaMeta extends CachedMediaMeta {
@@ -452,7 +444,7 @@ function FanframeMediaPlayer({
                 backgroundColor: "rgba(28, 30, 35, 0.86)",
               }}
             >
-              <Icon name="Play" size={18} color={c.foreground} />
+              <Icon name="Play" size={18} color="#f7f8fa" />
             </View>
           </Pressable>
         ) : null}
@@ -1838,7 +1830,7 @@ function InlineVizSegmentCard({
       host: hostRef.current,
       channel: `${cardId}-rich`,
       html: card.html,
-      isDark: isDarkHex(c.surface0),
+      isDark: isDarkColor(c.surface0),
       colors: {
         background: c.surface0,
         foreground: c.foreground,
@@ -1950,6 +1942,10 @@ function FanframeRichMessageCard({
   layout,
   host,
 }: PluginTimelineItemProps<RichMessageTimelineData>) {
+  useEffect(() => {
+    syncFanframeThemeMode(theme);
+  }, [theme.colors.surface0, theme.colors.foreground]);
+
   return (
     <View testID="fanframe-rich-message" style={{ gap: 10 }}>
       {item.data.segments.map((seg, idx) => {

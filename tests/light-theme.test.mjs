@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { build } from "esbuild";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+
+async function loadWebHelpers() {
+  const output = await build({
+    stdin: {
+      contents: `export {
+        parseOpaqueColorLuminance,
+        isDarkColor,
+        detectDarkModeFromClassList,
+        resolveDarkModeFromSignals,
+        syncFanframeThemeMode,
+      } from "./client/web";`,
+      resolveDir: root,
+    },
+    bundle: true,
+    write: false,
+    platform: "node",
+    format: "esm",
+    plugins: [
+      {
+        name: "mock-react-native",
+        setup(b) {
+          b.onResolve({ filter: /^react-native$/ }, () => ({
+            path: "react-native",
+            namespace: "mock-rn",
+          }));
+          b.onLoad({ filter: /.*/, namespace: "mock-rn" }, () => ({
+            contents: 'export const Platform = { OS: "web" };',
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+  return import(
+    "data:text/javascript;base64," +
+      Buffer.from(output.outputFiles[0].contents).toString("base64")
+  );
+}
+
+const web = await loadWebHelpers();
+
+test("isDarkColor parses 3/4/6/8-digit hex, rgb/rgba, and hsl/hsla accurately", () => {
+  assert.equal(web.isDarkColor("#fff"), false);
+  assert.equal(web.isDarkColor("#ffff"), false);
+  assert.equal(web.isDarkColor("#f7f8fa"), false);
+  assert.equal(web.isDarkColor("#f7f8faff"), false);
+  assert.equal(web.isDarkColor("rgb(247, 248, 250)"), false);
+  assert.equal(web.isDarkColor("rgba(255 255 255 / 95%)"), false);
+  assert.equal(web.isDarkColor("hsl(220, 20%, 97%)"), false);
+  assert.equal(web.isDarkColor("hsla(0 0% 100% / 1)"), false);
+
+  assert.equal(web.isDarkColor("#000"), true);
+  assert.equal(web.isDarkColor("#1c1e23"), true);
+  assert.equal(web.isDarkColor("rgb(24, 27, 26)"), true);
+  assert.equal(web.isDarkColor("hsl(220, 14%, 12%)"), true);
+
+  assert.equal(web.parseOpaqueColorLuminance("transparent"), null);
+  assert.equal(web.parseOpaqueColorLuminance("rgba(0, 0, 0, 0)"), null);
+  assert.equal(web.isDarkColor("transparent", false), false);
+});
+
+test("detectDarkModeFromClassList recognizes Paseo Unistyles light and dark root classes", () => {
+  assert.equal(web.detectDarkModeFromClassList("light"), false);
+  assert.equal(web.detectDarkModeFromClassList("pluginLight"), false);
+  assert.equal(web.detectDarkModeFromClassList("dark pluginLight"), false);
+  assert.equal(web.detectDarkModeFromClassList("dark"), true);
+  assert.equal(web.detectDarkModeFromClassList("pluginDark"), true);
+  assert.equal(web.detectDarkModeFromClassList("darkZinc"), true);
+  assert.equal(web.detectDarkModeFromClassList("darkPureBlack"), true);
+  assert.equal(web.detectDarkModeFromClassList("custom-app"), null);
+});
+
+test("resolveDarkModeFromSignals prefers Paseo theme signals over dark OS/body fallback", () => {
+  assert.equal(
+    web.resolveDarkModeFromSignals({
+      rootSurface0: "#f7f8fa",
+      surfaceBackgrounds: ["rgb(24, 27, 26)"],
+      prefersDark: true,
+    }),
+    false,
+  );
+  assert.equal(
+    web.resolveDarkModeFromSignals({
+      rootSurface0: "",
+      rootForeground: "#1e222a",
+      surfaceBackgrounds: ["rgb(24, 27, 26)"],
+      prefersDark: true,
+    }),
+    false,
+  );
+  assert.equal(
+    web.resolveDarkModeFromSignals({
+      rootColorScheme: "light",
+      surfaceBackgrounds: ["rgb(24, 27, 26)"],
+      prefersDark: true,
+    }),
+    false,
+  );
+  assert.equal(
+    web.resolveDarkModeFromSignals({
+      rootClassName: "pluginLight",
+      surfaceBackgrounds: ["rgb(24, 27, 26)"],
+      prefersDark: true,
+    }),
+    false,
+  );
+  assert.equal(
+    web.resolveDarkModeFromSignals({
+      surfaceBackgrounds: ["transparent", "rgba(0, 0, 0, 0)"],
+      reactThemeDark: false,
+      prefersDark: true,
+    }),
+    false,
+  );
+  assert.equal(
+    web.resolveDarkModeFromSignals({
+      rootSurface0: "#1c1e23",
+      rootClassName: "pluginDark",
+      prefersDark: false,
+    }),
+    true,
+  );
+});
+
+test("syncFanframeThemeMode immediately updates data-fanframe-mode even without DOM mutations", () => {
+  const attrs = new Map([["data-fanframe-mode", "dark"]]);
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  let syncedHint = null;
+  globalThis.document = {
+    documentElement: {
+      getAttribute: (k) => attrs.get(k) ?? null,
+      setAttribute: (k, v) => attrs.set(k, v),
+    },
+  };
+  globalThis.window = {
+    __paseoFanframeWeb: {
+      version: 9,
+      refCount: 1,
+      openFileInvokers: new Map(),
+      reapply() {},
+      syncMode(hint) {
+        syncedHint = hint;
+        if (typeof hint === "boolean") {
+          attrs.set("data-fanframe-mode", hint ? "dark" : "light");
+        }
+      },
+      teardown() {},
+    },
+  };
+  try {
+    web.syncFanframeThemeMode({ colors: { surface0: "#f7f8fa", foreground: "#1e222a" } });
+    assert.equal(syncedHint, false);
+    assert.equal(attrs.get("data-fanframe-mode"), "light");
+
+    web.syncFanframeThemeMode({ colors: { surface0: "#1c1e23", foreground: "#d6ccbc" } });
+    assert.equal(syncedHint, true);
+    assert.equal(attrs.get("data-fanframe-mode"), "dark");
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});

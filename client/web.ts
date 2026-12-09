@@ -177,6 +177,7 @@ interface FanframeWebSingleton {
   refCount: number;
   openFileInvokers: Map<string, WebOpenFileEntry>;
   reapply: () => void;
+  syncMode?: (darkHint?: boolean) => void;
   teardown: () => void;
 }
 
@@ -317,6 +318,8 @@ const PROSE_BUDGET = 16000;
 
 let activePrefs: FanframePrefs = { ...DEFAULT_PREFS };
 let activeTeardown: (() => void) | null = null;
+let activeSyncMode: ((darkHint?: boolean) => void) | null = null;
+let lastReportedThemeDark: boolean | null = null;
 const prefListeners = new Set<() => void>();
 
 export function readFanframePrefs(): FanframePrefs {
@@ -388,7 +391,7 @@ export function subscribeFanframePrefs(listener: () => void): () => void {
   };
 }
 
-function parseOpaqueColorLuminance(raw: string | undefined): number | null {
+export function parseOpaqueColorLuminance(raw: string | undefined): number | null {
   if (!raw) return null;
   const trimmed = raw.trim().toLowerCase();
   if (
@@ -443,21 +446,141 @@ function parseOpaqueColorLuminance(raw: string | undefined): number | null {
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   }
 
+  const hslMatch = trimmed.match(
+    /^hsla?\(\s*([+-]?[\d.]+)(?:deg)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/,
+  );
+  if (hslMatch) {
+    const h = ((Number(hslMatch[1]) % 360) + 360) % 360;
+    const s = Number(hslMatch[2]) / 100;
+    const l = Number(hslMatch[3]) / 100;
+    let a = 1;
+    if (hslMatch[4] !== undefined) {
+      a = hslMatch[4].endsWith("%") ? Number(hslMatch[4].slice(0, -1)) / 100 : Number(hslMatch[4]);
+    }
+    if (!Number.isFinite(h) || !Number.isFinite(s) || !Number.isFinite(l) || !Number.isFinite(a) || a <= 0.05) {
+      return null;
+    }
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r1 = 0;
+    let g1 = 0;
+    let b1 = 0;
+    if (h < 60) [r1, g1, b1] = [c, x, 0];
+    else if (h < 120) [r1, g1, b1] = [x, c, 0];
+    else if (h < 180) [r1, g1, b1] = [0, c, x];
+    else if (h < 240) [r1, g1, b1] = [0, x, c];
+    else if (h < 300) [r1, g1, b1] = [x, 0, c];
+    else [r1, g1, b1] = [c, 0, x];
+    const r = (r1 + m) * 255;
+    const g = (g1 + m) * 255;
+    const b = (b1 + m) * 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  }
+
   return null;
+}
+
+export function isDarkColor(raw: string | undefined, fallback = true): boolean {
+  const lum = parseOpaqueColorLuminance(raw);
+  return lum === null ? fallback : lum < 0.5;
+}
+
+export function detectDarkModeFromClassList(classAttr: string | null | undefined): boolean | null {
+  if (!classAttr) return null;
+  const tokens = classAttr.trim().split(/\s+/).filter(Boolean);
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const token = tokens[i]!;
+    if (token === "light" || token === "pluginLight" || /^light[A-Z]/.test(token)) {
+      return false;
+    }
+    if (token === "dark" || token === "pluginDark" || /^dark[A-Z]/.test(token)) {
+      return true;
+    }
+  }
+  return null;
+}
+
+export interface ThemeDetectionSignals {
+  readonly rootSurface0?: string;
+  readonly rootBackground?: string;
+  readonly rootForeground?: string;
+  readonly rootColorScheme?: string;
+  readonly rootClassName?: string | null;
+  readonly surfaceBackgrounds?: ReadonlyArray<string | undefined>;
+  readonly reactThemeDark?: boolean | null;
+  readonly prefersDark?: boolean | null;
+}
+
+export function resolveDarkModeFromSignals(signals: ThemeDetectionSignals): boolean {
+  for (const raw of [signals.rootSurface0, signals.rootBackground]) {
+    const lum = parseOpaqueColorLuminance(raw);
+    if (lum !== null) return lum < 0.5;
+  }
+  const fgLum = parseOpaqueColorLuminance(signals.rootForeground);
+  if (fgLum !== null) return fgLum >= 0.5;
+
+  const scheme = signals.rootColorScheme?.trim().toLowerCase();
+  if (scheme === "light") return false;
+  if (scheme === "dark") return true;
+
+  const classDark = detectDarkModeFromClassList(signals.rootClassName);
+  if (classDark !== null) return classDark;
+
+  if (signals.surfaceBackgrounds) {
+    for (const bg of signals.surfaceBackgrounds) {
+      const lum = parseOpaqueColorLuminance(bg);
+      if (lum !== null) return lum < 0.5;
+    }
+  }
+
+  if (typeof signals.reactThemeDark === "boolean") {
+    return signals.reactThemeDark;
+  }
+
+  if (typeof signals.prefersDark === "boolean") {
+    return signals.prefersDark;
+  }
+
+  return true;
+}
+
+export function syncFanframeThemeMode(
+  theme?: { readonly colors?: { readonly surface0?: string; readonly foreground?: string } } | null,
+): void {
+  if (Platform.OS !== "web") return;
+  let darkHint: boolean | undefined;
+  const surfaceLum = parseOpaqueColorLuminance(theme?.colors?.surface0);
+  if (surfaceLum !== null) {
+    darkHint = surfaceLum < 0.5;
+  } else {
+    const fgLum = parseOpaqueColorLuminance(theme?.colors?.foreground);
+    if (fgLum !== null) darkHint = fgLum >= 0.5;
+  }
+  if (typeof darkHint === "boolean") {
+    lastReportedThemeDark = darkHint;
+  }
+  const singleton = window.__paseoFanframeWeb;
+  if (singleton?.syncMode) {
+    singleton.syncMode(darkHint);
+    return;
+  }
+  if (activeSyncMode) {
+    activeSyncMode(darkHint);
+    return;
+  }
+  if (typeof darkHint === "boolean") {
+    const next = darkHint ? "dark" : "light";
+    if (document.documentElement.getAttribute(MODE_ATTR) !== next) {
+      document.documentElement.setAttribute(MODE_ATTR, next);
+    }
+  }
 }
 
 function detectDarkMode(): boolean {
   try {
-    // 1. Authoritative Paseo Unistyles theme CSS custom properties on :root.
+    // 1. Authoritative Paseo Unistyles theme CSS custom properties & classes on :root.
     const rootStyle = window.getComputedStyle?.(document.documentElement);
-    for (const prop of ["--colors-surface0", "--colors-background"]) {
-      const lum = parseOpaqueColorLuminance(rootStyle?.getPropertyValue?.(prop));
-      if (lum !== null) return lum < 0.5;
-    }
-    const fgLum = parseOpaqueColorLuminance(rootStyle?.getPropertyValue?.("--colors-foreground"));
-    if (fgLum !== null) return fgLum >= 0.5;
-
-    // 2. Real rendered app surface background (skip transparent & prefer app shell over index.html body fallback).
     const rootEl = document.querySelector("#root");
     const rootChild =
       rootEl?.firstChild && rootEl.firstChild.nodeType === 1
@@ -470,19 +593,27 @@ function detectDarkMode(): boolean {
       document.documentElement,
       document.body,
     ];
-    for (const el of candidates) {
-      if (!el) continue;
-      const lum = parseOpaqueColorLuminance(window.getComputedStyle?.(el)?.backgroundColor);
-      if (lum !== null) return lum < 0.5;
-    }
+    const surfaceBackgrounds = candidates.map((el) =>
+      el ? window.getComputedStyle?.(el)?.backgroundColor : undefined,
+    );
+    const prefersDark = window.matchMedia
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : null;
 
-    if (window.matchMedia) {
-      return window.matchMedia("(prefers-color-scheme: dark)").matches;
-    }
+    return resolveDarkModeFromSignals({
+      rootSurface0: rootStyle?.getPropertyValue?.("--colors-surface0"),
+      rootBackground: rootStyle?.getPropertyValue?.("--colors-background"),
+      rootForeground: rootStyle?.getPropertyValue?.("--colors-foreground"),
+      rootColorScheme: rootStyle?.getPropertyValue?.("--color-scheme"),
+      rootClassName: document.documentElement.getAttribute("class"),
+      surfaceBackgrounds,
+      reactThemeDark: lastReportedThemeDark,
+      prefersDark,
+    });
   } catch {
     // Fallback to dark when computed style is unavailable.
   }
-  return true;
+  return lastReportedThemeDark ?? true;
 }
 
 function buildStylesheet(prefs: FanframePrefs): string {
@@ -560,6 +691,7 @@ html[${MODE_ATTR}] [role="dialog"] {
 html[${MODE_ATTR}] *:focus,
 html[${MODE_ATTR}] *:focus-visible {
   outline: none !important;
+  outline-width: 0 !important;
 }
 /* FanFrame: Square-perimeter running status spinner (no skewed rotating border-top) */
 @keyframes fanframe-square-orbit {
@@ -746,6 +878,9 @@ html[${MODE_ATTR}] blockquote {
   color: var(--ff-md-quote) !important;
   padding: 0.55em 0.9em !important;
 }
+html[${MODE_ATTR}] blockquote :where(p, li) {
+  color: var(--ff-md-quote) !important;
+}
 html[${MODE_ATTR}] mark {
   background: var(--ff-md-mark-bg) !important;
   color: var(--ff-md-mark) !important;
@@ -803,8 +938,8 @@ html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-bright) { color: #d6ccbc; }
 html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-mid) { color: color-mix(in oklab, #d6ccbc 80%, #1c1e23); }
 html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-soft) { color: color-mix(in oklab, #d6ccbc 60%, #1c1e23); }
 html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-bright) { color: #1e222a; }
-html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-mid) { color: color-mix(in oklab, #1e222a 72%, #f7f8fa); }
-html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-soft) { color: color-mix(in oklab, #1e222a 56%, #f7f8fa); }
+html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-mid) { color: color-mix(in oklab, #1e222a 76%, #f7f8fa); }
+html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-soft) { color: color-mix(in oklab, #1e222a 60%, #f7f8fa); }
 @media (forced-colors: active) {
   ::highlight(paseo-fanframe-bright),
   ::highlight(paseo-fanframe-soft),
@@ -1248,19 +1383,31 @@ function applyWebEnhancements(): void {
   }
 
   let modeFrame = 0;
-  const syncMode = () => {
+  const syncMode = (darkHint?: boolean) => {
     modeFrame = 0;
-    const next = detectDarkMode() ? "dark" : "light";
+    const isDark = typeof darkHint === "boolean" ? darkHint : detectDarkMode();
+    if (typeof darkHint === "boolean") {
+      lastReportedThemeDark = darkHint;
+    }
+    const next = isDark ? "dark" : "light";
     if (document.documentElement.getAttribute(MODE_ATTR) !== next) {
       document.documentElement.setAttribute(MODE_ATTR, next);
     }
   };
   const scheduleSyncMode = () => {
     if (!modeFrame) {
-      modeFrame = window.requestAnimationFrame(syncMode);
+      modeFrame = window.requestAnimationFrame(() => syncMode());
     }
   };
+  activeSyncMode = syncMode;
   syncMode();
+
+  // Catch async AppearanceProvider effects and Unistyles CSSOM insertRule() updates after hot-reload.
+  const settleTimers: number[] = [
+    window.setTimeout(() => syncMode(), 50),
+    window.setTimeout(() => syncMode(), 250),
+    window.setTimeout(() => syncMode(), 900),
+  ];
 
   const style = document.createElement("style");
   style.setAttribute(STYLE_ATTR, "true");
@@ -1276,6 +1423,13 @@ function applyWebEnhancements(): void {
     attributes: true,
     attributeFilter: ["class", "style", "data-theme"],
   });
+  const rootElForMode = document.querySelector("#root");
+  if (rootElForMode) {
+    modeObserver.observe(rootElForMode, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme"],
+    });
+  }
   const headObserver = new MutationObserver((records) => {
     for (const rec of records) {
       const targetEl =
@@ -1294,6 +1448,7 @@ function applyWebEnhancements(): void {
   });
   const colorSchemeMedia = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
   colorSchemeMedia?.addEventListener?.("change", scheduleSyncMode);
+  window.addEventListener("focus", scheduleSyncMode);
 
   const stopProse = activePrefs.proseLayering ? mountProseLayer() : () => {};
   const stopMotion = activePrefs.smoothMotion ? mountFanframeMotion() : () => {};
@@ -1376,8 +1531,11 @@ function applyWebEnhancements(): void {
     : () => {};
 
   activeTeardown = () => {
+    if (activeSyncMode === syncMode) activeSyncMode = null;
+    for (const timer of settleTimers) window.clearTimeout(timer);
     if (modeFrame) window.cancelAnimationFrame(modeFrame);
     if (alignFrame) window.cancelAnimationFrame(alignFrame);
+    window.removeEventListener("focus", scheduleSyncMode);
     window.removeEventListener("resize", scheduleAlign);
     alignObserver.disconnect();
     clearHost();
@@ -1636,7 +1794,7 @@ export function registerWebFileLinkInvoker(
   };
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 8;
+const FANFRAME_WEB_SINGLETON_VERSION = 9;
 
 export function installFanframeWeb(): () => void {
   if (Platform.OS !== "web") return () => {};
@@ -1645,6 +1803,7 @@ export function installFanframeWeb(): () => void {
   const existing = window.__paseoFanframeWeb;
   if (existing && existing.version >= FANFRAME_WEB_SINGLETON_VERSION) {
     existing.refCount += 1;
+    existing.syncMode?.();
     let released = false;
     return () => {
       if (released) return;
@@ -1675,6 +1834,9 @@ export function installFanframeWeb(): () => void {
     reapply: () => {
       activePrefs = readFanframePrefs();
       applyWebEnhancements();
+    },
+    syncMode: (darkHint?: boolean) => {
+      activeSyncMode?.(darkHint);
     },
     teardown: () => {
       clearMediaMemoryCache();

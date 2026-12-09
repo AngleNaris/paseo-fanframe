@@ -3,23 +3,17 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { getVisualizeCardRpc, type VisualizeTimelineData } from "../shared/visualize";
-import { mountVisualizeCard } from "./web";
-
-function isDarkHex(color: string): boolean {
-  const hex = color.trim().replace(/^#/, "");
-  if (hex.length !== 6) return true;
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
-}
+import { isDarkColor, mountVisualizeCard, syncFanframeThemeMode } from "./web";
 
 export function FanframeVisualizeCard({
   item,
   theme,
 }: PluginTimelineItemProps<VisualizeTimelineData>) {
   const data = item.data;
-  const isDark = isDarkHex(theme.colors.surface0);
+  const isDark = isDarkColor(theme.colors.surface0);
+  useEffect(() => {
+    syncFanframeThemeMode(theme);
+  }, [theme.colors.surface0, theme.colors.foreground]);
   const fetchCard = useRpc(getVisualizeCardRpc);
   const [resolvedHtml, setResolvedHtml] = useState<string | null>(data.html ?? null);
   const [height, setHeight] = useState<number>(180);

@@ -13,6 +13,7 @@ import {
   type FanframePrefs,
   readFanframePrefs,
   subscribeFanframePrefs,
+  syncFanframeThemeMode,
   updateFanframePrefs,
 } from "./web";
 
@@ -27,6 +28,10 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
   const mediaSettings = useSettings(mediaAccessSettings);
   const [dirDraft, setDirDraft] = useState("");
   const [dirError, setDirError] = useState<string | null>(null);
+
+  useEffect(() => {
+    syncFanframeThemeMode(theme);
+  }, [theme.colors.surface0, theme.colors.foreground]);
 
   useEffect(() => {
     return subscribeFanframePrefs(() => {

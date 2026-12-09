@@ -35,6 +35,7 @@ import {
   makeProjectCollapseKey,
   sidebarStatusViewSettings,
 } from "../shared/sidebar-view";
+import { isDarkColor, syncFanframeThemeMode } from "./web";
 
 const sidebarMessages = defineTranslations({
   resources: {
@@ -302,33 +303,7 @@ function deriveIdentityColorName(key: string): IdentityColorName {
 }
 
 function isDarkSurface(color: string): boolean {
-  const trimmed = color.trim();
-  if (trimmed.startsWith("#")) {
-    const hex = trimmed.slice(1);
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    if (hex.length === 3) {
-      r = parseInt(hex[0]! + hex[0]!, 16);
-      g = parseInt(hex[1]! + hex[1]!, 16);
-      b = parseInt(hex[2]! + hex[2]!, 16);
-    } else if (hex.length >= 6) {
-      r = parseInt(hex.slice(0, 2), 16);
-      g = parseInt(hex.slice(2, 4), 16);
-      b = parseInt(hex.slice(4, 6), 16);
-    } else {
-      return true;
-    }
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
-  }
-  const rgbMatch = trimmed.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-  if (rgbMatch) {
-    const r = Number(rgbMatch[1]);
-    const g = Number(rgbMatch[2]);
-    const b = Number(rgbMatch[3]);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
-  }
-  return true;
+  return isDarkColor(color, true);
 }
 
 function getProjectInitial(displayName: string): string {
@@ -2575,6 +2550,9 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
     () => isDarkSurface(view.theme.colors.surface0),
     [view.theme.colors.surface0],
   );
+  useEffect(() => {
+    syncFanframeThemeMode(view.theme);
+  }, [view.theme.colors.surface0, view.theme.colors.foreground]);
 
   const hostLabelById = useMemo(() => {
     const map = new Map<string, string>();

@@ -19,7 +19,7 @@ import {
   formatAskQuestionReply,
   parseAskQuestionText,
 } from "../shared/ask-question";
-import { readFanframePrefs, subscribeFanframePrefs } from "./web";
+import { readFanframePrefs, subscribeFanframePrefs, syncFanframeThemeMode } from "./web";
 
 function hasAnswer(draft: QuestionAnswerDraft | undefined): boolean {
   if (!draft) return false;
@@ -50,6 +50,10 @@ function AskQuestionCard({
   const paseo = usePaseo();
   const toast = useToast();
   const { questions, rawText } = item.data;
+
+  useEffect(() => {
+    syncFanframeThemeMode(theme);
+  }, [theme.colors.surface0, theme.colors.foreground]);
 
   const [enabled, setEnabled] = useState<boolean>(() => readFanframePrefs().askQuestionPanel);
   useEffect(() => {

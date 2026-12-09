@@ -59,6 +59,7 @@ import {
   resolveCrossImagePreviewUri,
   revokeWebPreviewUrl,
   subscribeFanframePrefs,
+  syncFanframeThemeMode,
 } from "./web";
 
 interface StagedCrossFile extends PreparedWebFile {
@@ -186,6 +187,10 @@ function CrossFilePopoverBody({
   const pickerCleanupRef = useRef<(() => void) | null>(null);
   const aliveRef = useRef<boolean>(true);
   stagedRef.current = staged;
+
+  useEffect(() => {
+    syncFanframeThemeMode(theme);
+  }, [theme.colors.surface0, theme.colors.foreground]);
 
   // Inherit existing composer draft text once when the popover opens.
   useEffect(() => {
