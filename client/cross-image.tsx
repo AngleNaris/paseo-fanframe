@@ -179,6 +179,11 @@ function CrossFilePopoverBody({
   const [sending, setSending] = useState<boolean>(false);
   const [uploadStatus, setUploadStatus] = useState<{ label: string; ratio: number } | null>(null);
   const [pickHover, setPickHover] = useState<boolean>(false);
+  const [pickFocused, setPickFocused] = useState<boolean>(false);
+  const [textFocused, setTextFocused] = useState<boolean>(false);
+  const [originalFocused, setOriginalFocused] = useState<boolean>(false);
+  const [sendHover, setSendHover] = useState<boolean>(false);
+  const [sendFocused, setSendFocused] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const dropHostRef = useRef<unknown>(null);
@@ -444,24 +449,40 @@ function CrossFilePopoverBody({
   return (
     <View
       ref={dropHostRef as never}
+      testID="fanframe-cross-file-popover"
       style={{
-        width: compact ? undefined : 424,
+        width: compact ? undefined : 420,
         maxWidth: "100%",
+        maxHeight: compact ? "100%" : 440,
+        flexGrow: 1,
+        flexShrink: 1,
+        flexBasis: "auto",
+        minHeight: 0,
+        padding: 12,
         gap: 10,
       }}
     >
       {compact ? null : (
         <View
+          testID="fanframe-cross-file-header"
           style={{
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
+            gap: 8,
+            flexShrink: 0,
+            paddingBottom: 8,
+            borderBottomWidth: 1,
+            borderBottomColor: c.border,
           }}
         >
           <Text style={{ color: c.foreground, fontSize: 14, fontWeight: "600" }}>
             跨端传文件
           </Text>
-          <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
+          <Text
+            numberOfLines={1}
+            style={{ color: c.foregroundMuted, fontSize: 12, flexShrink: 1 }}
+          >
             {staged.length > 0
               ? `${staged.length} / ${MAX_CROSS_FILES_PER_MESSAGE}`
               : "支持图片与任意文件（单文件 ≤50 MB）"}
@@ -469,137 +490,156 @@ function CrossFilePopoverBody({
         </View>
       )}
 
-      {!isWeb ? (
-        <View
-          style={{
-            borderWidth: 1,
-            borderColor: c.border,
-            backgroundColor: c.surface2,
-            padding: 12,
-          }}
-        >
-          <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-            请在桌面端或手机浏览器使用 FanFrame 传文件选择、拖拽或粘贴上传。
-          </Text>
-        </View>
-      ) : (
-        <View
-          style={{
-            borderWidth: 1,
-            borderColor: dragging ? c.accent : c.border,
-            backgroundColor: c.surface2,
-            padding: 10,
-            gap: 10,
-          }}
-        >
+      <ScrollView
+        testID="fanframe-cross-file-scroll"
+        keyboardShouldPersistTaps="handled"
+        style={{
+          flexGrow: 1,
+          flexShrink: 1,
+          flexBasis: "auto",
+          minHeight: 0,
+          outlineWidth: 0,
+        }}
+        contentContainerStyle={{ gap: 10 }}
+      >
+        {!isWeb ? (
           <View
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-              flexWrap: "wrap",
+              borderWidth: 1,
+              borderColor: c.border,
+              backgroundColor: c.surface2,
+              padding: 12,
             }}
           >
-            <Pressable
-              testID="fanframe-file-pick-button"
-              accessibilityRole="button"
-              accessibilityLabel="选择文件"
-              disabled={sending}
-              onHoverIn={() => setPickHover(true)}
-              onHoverOut={() => setPickHover(false)}
-              onPress={handlePick}
-              style={({ pressed }) => ({
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderWidth: 1,
-                borderColor: pickHover || pressed ? c.accent : c.border,
-                backgroundColor: c.surface1,
-                opacity: sending ? 0.6 : 1,
-              })}
-            >
-              <Icon name="Upload" size={14} color={c.foreground} />
-              <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
-                选择文件
-              </Text>
-            </Pressable>
-
-            <Text style={{ color: c.foregroundMuted, fontSize: 12, flexShrink: 1 }}>
-              {dragging ? "松开以添加文件" : "支持拖拽、多选或 Ctrl+V 粘贴"}
+            <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
+              请在桌面端或手机浏览器使用 FanFrame 传文件选择、拖拽或粘贴上传。
             </Text>
           </View>
+        ) : (
+          <View
+            style={{
+              borderWidth: 1,
+              borderColor: dragging ? c.accent : c.border,
+              backgroundColor: c.surface2,
+              padding: 10,
+              gap: 10,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                flexWrap: "wrap",
+              }}
+            >
+              <Pressable
+                testID="fanframe-file-pick-button"
+                accessibilityRole="button"
+                accessibilityLabel="选择文件"
+                disabled={sending}
+                onHoverIn={() => setPickHover(true)}
+                onHoverOut={() => setPickHover(false)}
+                onFocus={() => setPickFocused(true)}
+                onBlur={() => setPickFocused(false)}
+                onPress={handlePick}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderWidth: 1,
+                  borderColor: pickHover || pickFocused || pressed ? c.accent : c.border,
+                  backgroundColor: c.surface1,
+                  opacity: sending ? 0.6 : 1,
+                  outlineWidth: 0,
+                })}
+              >
+                <Icon name="Upload" size={14} color={c.foreground} />
+                <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+                  选择文件
+                </Text>
+              </Pressable>
 
-          {stagedImages.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {stagedImages.map((item) => {
-                  const saved = item.originalSize > item.compressedSize;
-                  return (
-                    <View
-                      key={item.localId}
-                      style={{
-                        width: 82,
-                        borderWidth: 1,
-                        borderColor: c.border,
-                        backgroundColor: c.surface1,
-                      }}
-                    >
-                      <View style={{ position: "relative", width: 80, height: 68 }}>
-                        <Image
-                          source={{ uri: item.previewUrl! }}
-                          style={{ width: 80, height: 68 }}
-                          resizeMode="cover"
-                        />
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`移除 ${item.name}`}
-                          disabled={sending}
-                          onPress={() => handleRemove(item.localId)}
-                          style={{
-                            position: "absolute",
-                            top: 2,
-                            right: 2,
-                            width: 20,
-                            height: 20,
-                            alignItems: "center",
-                            justifyContent: "center",
-                            backgroundColor: c.surface0,
-                            borderWidth: 1,
-                            borderColor: c.border,
-                          }}
-                        >
-                          <Icon name="X" size={12} color={c.foreground} />
-                        </Pressable>
-                      </View>
+              <Text style={{ color: c.foregroundMuted, fontSize: 12, flexShrink: 1 }}>
+                {dragging ? "松开以添加文件" : "支持拖拽、多选或 Ctrl+V 粘贴"}
+              </Text>
+            </View>
+
+            {stagedImages.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ outlineWidth: 0 }}
+              >
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {stagedImages.map((item) => {
+                    const saved = item.originalSize > item.compressedSize;
+                    return (
                       <View
+                        key={item.localId}
                         style={{
-                          paddingHorizontal: 4,
-                          paddingVertical: 3,
-                          borderTopWidth: 1,
-                          borderTopColor: c.border,
+                          width: 82,
+                          borderWidth: 1,
+                          borderColor: c.border,
+                          backgroundColor: c.surface1,
                         }}
                       >
-                        <Text
-                          numberOfLines={1}
-                          style={{ color: c.foregroundMuted, fontSize: 10 }}
+                        <View style={{ position: "relative", width: 80, height: 68 }}>
+                          <Image
+                            source={{ uri: item.previewUrl! }}
+                            style={{ width: 80, height: 68 }}
+                            resizeMode="cover"
+                          />
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`移除 ${item.name}`}
+                            disabled={sending}
+                            onPress={() => handleRemove(item.localId)}
+                            style={{
+                              position: "absolute",
+                              top: 2,
+                              right: 2,
+                              width: 20,
+                              height: 20,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              backgroundColor: c.surface0,
+                              borderWidth: 1,
+                              borderColor: c.border,
+                              outlineWidth: 0,
+                            }}
+                          >
+                            <Icon name="X" size={12} color={c.foreground} />
+                          </Pressable>
+                        </View>
+                        <View
+                          style={{
+                            paddingHorizontal: 4,
+                            paddingVertical: 3,
+                            borderTopWidth: 1,
+                            borderTopColor: c.border,
+                          }}
                         >
-                          {saved
-                            ? `${formatBytes(item.compressedSize)}`
-                            : formatBytes(item.originalSize)}
-                        </Text>
+                          <Text
+                            numberOfLines={1}
+                            style={{ color: c.foregroundMuted, fontSize: 10 }}
+                          >
+                            {saved
+                              ? `${formatBytes(item.compressedSize)}`
+                              : formatBytes(item.originalSize)}
+                          </Text>
+                        </View>
                       </View>
-                    </View>
-                  );
-                })}
-              </View>
-            </ScrollView>
-          ) : null}
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            ) : null}
 
-          {stagedNonImages.length > 0 ? (
-            <ScrollView style={{ maxHeight: 168 }}>
+            {stagedNonImages.length > 0 ? (
               <View style={{ gap: 6 }}>
                 {stagedNonImages.map((item) => (
                   <View
@@ -652,6 +692,7 @@ function CrossFilePopoverBody({
                         borderWidth: 1,
                         borderColor: c.border,
                         backgroundColor: c.surface0,
+                        outlineWidth: 0,
                       }}
                     >
                       <Icon name="X" size={12} color={c.foregroundMuted} />
@@ -659,123 +700,159 @@ function CrossFilePopoverBody({
                   </View>
                 ))}
               </View>
-            </ScrollView>
-          ) : null}
-        </View>
-      )}
-
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        editable={!sending}
-        multiline
-        placeholder="附带消息文字（留空会自动补占位提示发送）"
-        placeholderTextColor={c.foregroundMuted}
-        style={{
-          minHeight: 62,
-          maxHeight: 140,
-          paddingHorizontal: 10,
-          paddingVertical: 8,
-          borderWidth: 1,
-          borderColor: c.border,
-          backgroundColor: c.surface0,
-          color: c.foreground,
-          fontSize: 13,
-          textAlignVertical: "top",
-        }}
-      />
-
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: keepOriginal }}
-        accessibilityLabel="图片发送原图"
-        disabled={sending || preparingCount > 0}
-        onPress={() => void handleToggleOriginal()}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          paddingVertical: 2,
-        }}
-      >
-        <Icon
-          name={keepOriginal ? "SquareCheck" : "Square"}
-          size={14}
-          color={keepOriginal ? c.accent : c.foregroundMuted}
-        />
-        <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-          图片发送原图（图片默认压缩至长边 ≤1600px，其他文件原样发送）
-        </Text>
-      </Pressable>
-
-      {uploadStatus ? (
-        <View style={{ gap: 4 }}>
-          <View style={{ width: "100%", height: 2, backgroundColor: c.surface2, overflow: "hidden" }}>
-            <View
-              style={{
-                width: `${Math.round(uploadStatus.ratio * 100)}%` as `${number}%`,
-                height: "100%",
-                backgroundColor: c.accent,
-              }}
-            />
+            ) : null}
           </View>
-          <Text style={{ color: c.foregroundMuted, fontSize: 11.5 }}>{uploadStatus.label}</Text>
-        </View>
-      ) : null}
+        )}
 
-      {error ? <Text style={{ color: c.statusDanger, fontSize: 12 }}>{error}</Text> : null}
-
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-        }}
-      >
-        <Text style={{ color: c.foregroundMuted, fontSize: 12, flex: 1 }}>
-          {preparingCount > 0
-            ? "正在处理文件…"
-            : staged.length > 0
-              ? totalOrigBytes > totalBytes
-                ? `${staged.length} 个文件 · ${formatBytes(totalOrigBytes)} → ${formatBytes(totalBytes)}`
-                : `${staged.length} 个文件 · ${formatBytes(totalBytes)}`
-              : "未选择文件"}
-        </Text>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          onFocus={() => setTextFocused(true)}
+          onBlur={() => setTextFocused(false)}
+          editable={!sending}
+          multiline
+          placeholder="附带消息文字（留空会自动补占位提示发送）"
+          placeholderTextColor={c.foregroundMuted}
+          style={{
+            minHeight: 62,
+            maxHeight: 140,
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+            borderWidth: 1,
+            borderColor: textFocused ? c.accent : c.border,
+            backgroundColor: c.surface0,
+            color: c.foreground,
+            fontSize: 13,
+            textAlignVertical: "top",
+            outlineWidth: 0,
+          }}
+        />
 
         <Pressable
-          testID="fanframe-file-send-button"
-          accessibilityRole="button"
-          accessibilityLabel="发送跨端文件"
-          disabled={!canSend}
-          onPress={() => void handleSend()}
-          style={({ pressed }) => ({
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: keepOriginal }}
+          accessibilityLabel="图片发送原图"
+          disabled={sending || preparingCount > 0}
+          onFocus={() => setOriginalFocused(true)}
+          onBlur={() => setOriginalFocused(false)}
+          onPress={() => void handleToggleOriginal()}
+          style={{
             flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            paddingHorizontal: 12,
-            paddingVertical: 7,
-            borderWidth: 1,
-            borderColor: canSend ? c.accent : c.border,
-            backgroundColor: canSend ? c.accent : c.surface2,
-            opacity: !canSend ? 0.5 : pressed ? 0.88 : 1,
-          })}
+            alignItems: "flex-start",
+            gap: 8,
+            paddingVertical: 2,
+            outlineWidth: 0,
+          }}
         >
-          <Icon
-            name="Send"
-            size={13}
-            color={canSend ? c.accentForeground : c.foregroundMuted}
-          />
+          <View style={{ paddingTop: 1 }}>
+            <Icon
+              name={keepOriginal ? "SquareCheck" : "Square"}
+              size={14}
+              color={keepOriginal || originalFocused ? c.accent : c.foregroundMuted}
+            />
+          </View>
           <Text
             style={{
-              color: canSend ? c.accentForeground : c.foregroundMuted,
+              color: originalFocused ? c.foreground : c.foregroundMuted,
               fontSize: 12,
-              fontWeight: "600",
+              lineHeight: 16,
+              flex: 1,
+              flexShrink: 1,
+              minWidth: 0,
             }}
           >
-            {sending ? "发送中…" : "发送"}
+            图片发送原图（图片默认压缩至长边 ≤1600px，其他文件原样发送）
           </Text>
         </Pressable>
+      </ScrollView>
+
+      <View
+        testID="fanframe-cross-file-footer"
+        style={{
+          flexShrink: 0,
+          gap: 8,
+          paddingTop: 10,
+          borderTopWidth: 1,
+          borderTopColor: c.border,
+        }}
+      >
+        {uploadStatus ? (
+          <View style={{ gap: 4 }}>
+            <View style={{ width: "100%", height: 2, backgroundColor: c.surface2, overflow: "hidden" }}>
+              <View
+                style={{
+                  width: `${Math.round(uploadStatus.ratio * 100)}%` as `${number}%`,
+                  height: "100%",
+                  backgroundColor: c.accent,
+                }}
+              />
+            </View>
+            <Text style={{ color: c.foregroundMuted, fontSize: 11.5 }}>{uploadStatus.label}</Text>
+          </View>
+        ) : null}
+
+        {error ? <Text style={{ color: c.statusDanger, fontSize: 12 }}>{error}</Text> : null}
+
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{ color: c.foregroundMuted, fontSize: 12, flex: 1, minWidth: 0 }}
+          >
+            {preparingCount > 0
+              ? "正在处理文件…"
+              : staged.length > 0
+                ? totalOrigBytes > totalBytes
+                  ? `${staged.length} 个文件 · ${formatBytes(totalOrigBytes)} → ${formatBytes(totalBytes)}`
+                  : `${staged.length} 个文件 · ${formatBytes(totalBytes)}`
+                : "未选择文件"}
+          </Text>
+
+          <Pressable
+            testID="fanframe-file-send-button"
+            accessibilityRole="button"
+            accessibilityLabel="发送跨端文件"
+            disabled={!canSend}
+            onHoverIn={() => setSendHover(true)}
+            onHoverOut={() => setSendHover(false)}
+            onFocus={() => setSendFocused(true)}
+            onBlur={() => setSendFocused(false)}
+            onPress={() => void handleSend()}
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+              borderWidth: 1,
+              borderColor: canSend ? c.accent : c.border,
+              backgroundColor: canSend ? c.accent : c.surface2,
+              opacity: !canSend ? 0.5 : pressed ? 0.88 : sendHover || sendFocused ? 0.94 : 1,
+              outlineWidth: 0,
+            })}
+          >
+            <Icon
+              name="Send"
+              size={13}
+              color={canSend ? c.accentForeground : c.foregroundMuted}
+            />
+            <Text
+              style={{
+                color: canSend ? c.accentForeground : c.foregroundMuted,
+                fontSize: 12,
+                fontWeight: "600",
+              }}
+            >
+              {sending ? "发送中…" : "发送"}
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
