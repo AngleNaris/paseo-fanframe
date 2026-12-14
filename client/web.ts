@@ -26,6 +26,7 @@ export type WebOpenFileInvoker = (req: WebOpenFileRequest) => Promise<WebOpenFil
 
 interface WebOpenFileEntry {
   serverId: string | null;
+  loadServerId?: () => Promise<string | null>;
   resolveServerId: Promise<string | null> | null;
   invoke: WebOpenFileInvoker;
 }
@@ -178,8 +179,9 @@ interface DomIdbDatabase {
 interface FanframeWebSingleton {
   readonly version: number;
   refCount: number;
-  openFileInvokers: Map<string, WebOpenFileEntry>;
+  openFileInvokers: Map<string | symbol, WebOpenFileEntry>;
   reapply: () => void;
+  syncHost: () => void;
   syncMode?: (darkHint?: boolean) => void;
   teardown: () => void;
 }
@@ -193,6 +195,11 @@ declare const window: {
     readonly href?: string;
     readonly pathname?: string;
     readonly hash?: string;
+    readonly search?: string;
+  };
+  readonly navigation?: {
+    addEventListener(type: string, listener: () => void): void;
+    removeEventListener(type: string, listener: () => void): void;
   };
   getSelection?(): {
     readonly isCollapsed?: boolean;
@@ -370,19 +377,15 @@ export function readFanframePrefs(): FanframePrefs {
 }
 
 export function updateFanframePrefs(patch: Partial<FanframePrefs>): FanframePrefs {
-  activePrefs = { ...activePrefs, ...patch };
+  // Different hosts may load separate copies of the client bundle in the same window.
+  activePrefs = { ...readFanframePrefs(), ...patch };
   if (Platform.OS === "web") {
     try {
       window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(activePrefs));
     } catch {
       // Ignore storage quota or private-mode failures.
     }
-    const singleton = window.__paseoFanframeWeb;
-    if (singleton) {
-      singleton.reapply();
-    } else {
-      applyWebEnhancements();
-    }
+    window.__paseoFanframeWeb?.reapply();
   }
   for (const listener of prefListeners) listener();
   return activePrefs;
@@ -564,21 +567,7 @@ export function syncFanframeThemeMode(
   if (typeof darkHint === "boolean") {
     lastReportedThemeDark = darkHint;
   }
-  const singleton = window.__paseoFanframeWeb;
-  if (singleton?.syncMode) {
-    singleton.syncMode(darkHint);
-    return;
-  }
-  if (activeSyncMode) {
-    activeSyncMode(darkHint);
-    return;
-  }
-  if (typeof darkHint === "boolean") {
-    const next = darkHint ? "dark" : "light";
-    if (document.documentElement.getAttribute(MODE_ATTR) !== next) {
-      document.documentElement.setAttribute(MODE_ATTR, next);
-    }
-  }
+  window.__paseoFanframeWeb?.syncMode?.(darkHint);
 }
 
 function detectDarkMode(): boolean {
@@ -1014,9 +1003,10 @@ html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-soft) { color: color-mix(in
   }
 
   if (prefs.sidebarNavGrid) {
+    const nav = `html[${MODE_ATTR}] ${SIDEBAR_NAV_SCROLL}`;
     parts.push(`
-/* FanFrame: Compact 3-column grid for sidebar top navigation (icon left, text right, ellipsis) */
-html[${MODE_ATTR}] [data-ff-sidebar-nav-grid="true"] {
+/* Only the scrolling menu owns a grid. The desktop title bar is a separate flex row. */
+${nav} [data-ff-sidebar-nav-grid="true"] {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   column-gap: 4px !important;
@@ -1025,61 +1015,61 @@ html[${MODE_ATTR}] [data-ff-sidebar-nav-grid="true"] {
   padding-right: 8px !important;
   align-items: stretch !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-custom="true"] {
+${nav} [data-ff-sidebar-nav-custom="true"] {
   grid-column: 1 / -1 !important;
   min-width: 0 !important;
   width: auto !important;
   margin-left: -8px !important;
   margin-right: -8px !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-full="true"] {
+${nav} [data-ff-sidebar-nav-full="true"] {
   grid-column: 1 / -1 !important;
   min-width: 0 !important;
   width: 100% !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-full="true"] [data-ff-sidebar-nav-pad="true"] {
+${nav} [data-ff-sidebar-nav-full="true"] [data-ff-sidebar-nav-pad="true"] {
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-full="true"] [data-ff-sidebar-nav-row="true"],
-html[${MODE_ATTR}] [data-ff-sidebar-nav-full="true"] [data-ff-sidebar-nav-btn="true"] {
+${nav} [data-ff-sidebar-nav-full="true"] [data-ff-sidebar-nav-row="true"],
+${nav} [data-ff-sidebar-nav-full="true"] [data-ff-sidebar-nav-btn="true"] {
   min-height: 28px !important;
   height: 28px !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-full="true"] [data-ff-sidebar-nav-btn="true"] {
+${nav} [data-ff-sidebar-nav-full="true"] [data-ff-sidebar-nav-btn="true"] {
   padding-top: 3px !important;
   padding-bottom: 3px !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-full="true"] > button,
-html[${MODE_ATTR}] [data-ff-sidebar-nav-full="true"] > [role="button"] {
+${nav} [data-ff-sidebar-nav-full="true"] > button,
+${nav} [data-ff-sidebar-nav-full="true"] > [role="button"] {
   margin-right: 0 !important;
   min-height: 28px !important;
   height: 28px !important;
   min-width: 28px !important;
   width: 28px !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] {
+${nav} [data-ff-sidebar-nav-cell="true"] {
   min-width: 0 !important;
   width: 100% !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-pad="true"] {
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-pad="true"] {
   min-width: 0 !important;
   width: 100% !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-row="true"] {
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-row="true"] {
   min-width: 0 !important;
   width: 100% !important;
   min-height: 28px !important;
   height: 28px !important;
   overflow: hidden !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"] {
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"] {
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
@@ -1095,10 +1085,10 @@ html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="t
   padding-bottom: 3px !important;
   overflow: hidden !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"] svg {
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"] svg {
   flex-shrink: 0 !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-label="true"] {
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-label="true"] {
   flex: 1 1 0% !important;
   min-width: 0 !important;
   display: block !important;
@@ -1106,7 +1096,7 @@ html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-label=
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
 }
-html[${MODE_ATTR}] [data-ff-sidebar-nav-cell="true"] [data-testid="sidebar-search"] + * {
+${nav} [data-ff-sidebar-nav-cell="true"] :is([data-testid="sidebar-search"],[data-testid="sidebar-global-new-workspace"]) + * {
   display: none !important;
 }
 `);
@@ -1449,16 +1439,18 @@ function mountChatReader(): () => void {
   };
 }
 
+function removeWebEnhancements(): void {
+  activeTeardown?.();
+  activeTeardown = null;
+}
+
 function applyWebEnhancements(): void {
   if (Platform.OS !== "web") return;
-  if (activeTeardown) {
-    activeTeardown();
-    activeTeardown = null;
-  }
+  removeWebEnhancements();
 
   let modeFrame = 0;
   const syncMode = (darkHint?: boolean) => {
-    modeFrame = 0;
+    if (activeSyncMode !== syncMode) return;
     const isDark = typeof darkHint === "boolean" ? darkHint : detectDarkMode();
     if (typeof darkHint === "boolean") {
       lastReportedThemeDark = darkHint;
@@ -1470,7 +1462,10 @@ function applyWebEnhancements(): void {
   };
   const scheduleSyncMode = () => {
     if (!modeFrame) {
-      modeFrame = window.requestAnimationFrame(() => syncMode());
+      modeFrame = window.requestAnimationFrame(() => {
+        modeFrame = 0;
+        syncMode();
+      });
     }
   };
   activeSyncMode = syncMode;
@@ -1631,8 +1626,6 @@ function applyWebEnhancements(): void {
   };
 }
 
-let openFileEntrySeq = 0;
-
 function parseRouteContextFromLocation(): {
   serverId?: string;
   agentId?: string;
@@ -1649,11 +1642,16 @@ function parseRouteContextFromLocation(): {
       return value;
     }
   };
-  const hostMatch = source.match(/\/h\/([^/?#\s]+)/);
+  const route = hash.startsWith("#/") ? hash.slice(1) : pathname + (window.location?.search ?? "");
+  const hostMatch = route.match(/^\/(?:h|settings\/(?:device-)?hosts)\/([^/?#\s]+)/);
+  const newWorkspaceHost = route.startsWith("/new?")
+    ? route.match(/[?&]serverId=([^&#]+)/)?.[1]?.replace(/\+/g, " ")
+    : undefined;
+  const hostId = hostMatch?.[1] ?? newWorkspaceHost;
   const agentMatch = source.match(/\/agent\/([^/?#\s]+)/);
   const wsMatch = source.match(/\/workspace\/([^/?#\s]+)/);
   return {
-    ...(hostMatch?.[1] ? { serverId: decodeSafe(hostMatch[1]) } : {}),
+    ...(hostId ? { serverId: decodeSafe(hostId) } : {}),
     ...(agentMatch?.[1] ? { agentId: decodeSafe(agentMatch[1]) } : {}),
     ...(wsMatch?.[1] ? { workspaceId: decodeSafe(wsMatch[1]) } : {}),
   };
@@ -1723,7 +1721,7 @@ function showWebToast(message: string, variant: "info" | "error"): void {
 }
 
 async function resolveInvokerForServer(
-  invokers: Map<string, WebOpenFileEntry>,
+  invokers: Map<string | symbol, WebOpenFileEntry>,
   serverId?: string,
 ): Promise<WebOpenFileInvoker | null> {
   if (invokers.size === 0) return null;
@@ -1740,6 +1738,7 @@ async function resolveInvokerForServer(
         if (entry.serverId === serverId) return entry.invoke;
       }
     }
+    return null;
   }
   if (invokers.size === 1) {
     return invokers.values().next().value?.invoke ?? null;
@@ -1838,102 +1837,138 @@ function mountChatFileLinkInterceptor(): () => void {
   };
 }
 
-export function registerWebFileLinkInvoker(
-  invoke: WebOpenFileInvoker,
-  loadServerId?: () => Promise<string | null>,
-): () => void {
-  if (Platform.OS !== "web") return () => {};
-  const singleton = window.__paseoFanframeWeb;
-  if (!singleton) return () => {};
-  const key = `ff-open-${++openFileEntrySeq}`;
-  const entry: WebOpenFileEntry = {
-    serverId: null,
-    resolveServerId: null,
-    invoke,
-  };
-  if (loadServerId) {
-    entry.resolveServerId = loadServerId()
-      .then((id) => {
-        entry.serverId = id;
-        entry.resolveServerId = null;
-        return id;
-      })
-      .catch(() => {
-        entry.resolveServerId = null;
-        return null;
-      });
-  }
-  singleton.openFileInvokers.set(key, entry);
-  return () => {
-    window.__paseoFanframeWeb?.openFileInvokers.delete(key);
-  };
+function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefined {
+  if (!entry.loadServerId || entry.resolveServerId || entry.serverId) return;
+  entry.resolveServerId = Promise.resolve().then(entry.loadServerId).catch(() => null).then((id) => {
+    entry.serverId = id;
+    entry.resolveServerId = null;
+    return id;
+  });
+  return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 10;
+const FANFRAME_WEB_SINGLETON_VERSION = 11;
 
-export function installFanframeWeb(): () => void {
-  if (Platform.OS !== "web") return () => {};
-  activePrefs = readFanframePrefs();
-
-  const existing = window.__paseoFanframeWeb;
-  if (existing && existing.version >= FANFRAME_WEB_SINGLETON_VERSION) {
-    existing.refCount += 1;
-    existing.syncMode?.();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      clearCrossImageUrlCache();
-      existing.refCount -= 1;
-      if (existing.refCount <= 0 && window.__paseoFanframeWeb === existing) {
-        existing.teardown();
-        delete window.__paseoFanframeWeb;
-      }
-    };
+function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
+  previous?.teardown();
+  // A hot reload can leave markers from an earlier, already detached observer.
+  document.documentElement.removeAttribute(MODE_ATTR);
+  for (const style of document.head.querySelectorAll(`style[${STYLE_ATTR}="true"]`)) style.remove();
+  const navMarkers = SIDEBAR_NAV_ATTRS.map((attr) => `[${attr}]`).join(",");
+  for (const el of document.body.querySelectorAll(navMarkers)) {
+    for (const attr of SIDEBAR_NAV_ATTRS) el.removeAttribute(attr);
   }
 
-  let inheritedRefs = 0;
-  let inheritedInvokers: Map<string, WebOpenFileEntry> | undefined;
-  if (existing) {
-    inheritedRefs = existing.refCount;
-    inheritedInvokers = existing.openFileInvokers;
-    existing.teardown();
-    delete window.__paseoFanframeWeb;
+  // An old bundle's release closes over its own refCount, but unregisters its
+  // host via the window's current map. Carry live registrations, never its count.
+  class HostRegistrations extends Map<string | symbol, WebOpenFileEntry> {
+    override set(key: string | symbol, entry: WebOpenFileEntry): this {
+      super.set(key, entry);
+      void (entry.resolveServerId ?? resolveHostId(entry))?.then(syncHost);
+      syncHost();
+      return this;
+    }
+    override delete(key: string | symbol): boolean {
+      const removed = super.delete(key);
+      if (removed) syncHost();
+      return removed;
+    }
   }
 
-  applyWebEnhancements();
+  const hosts = new HostRegistrations();
+  let lastHost: string | undefined;
+  const syncHost = () => {
+    if (window.__paseoFanframeWeb !== singleton) return;
+    if (singleton.refCount === 0 && hosts.size === 0) {
+      singleton.teardown();
+      delete window.__paseoFanframeWeb;
+      return;
+    }
+    // Settings can cover a workspace without including its host in their URL.
+    // Keep that workspace's scope until navigation identifies a different host.
+    lastHost = parseRouteContextFromLocation().serverId ?? lastHost;
+    const enabled = !lastHost || !hosts.size ||
+      Array.from(hosts.values()).some((host) => host.serverId === lastHost);
+    if (enabled && !activeTeardown) applyWebEnhancements();
+    if (!enabled && activeTeardown) removeWebEnhancements();
+  };
+  const retryPendingHosts = () => {
+    for (const entry of hosts.values()) void resolveHostId(entry)?.then(syncHost);
+  };
+  let lastHref = window.location?.href;
+  const routeObserver = new MutationObserver(() => {
+    if (lastHref === window.location?.href) return;
+    lastHref = window.location?.href;
+    syncHost();
+  });
   const singleton: FanframeWebSingleton = {
     version: FANFRAME_WEB_SINGLETON_VERSION,
-    refCount: inheritedRefs + 1,
-    openFileInvokers: inheritedInvokers ?? new Map<string, WebOpenFileEntry>(),
+    refCount: 0,
+    openFileInvokers: hosts,
+    syncHost,
     reapply: () => {
+      if (window.__paseoFanframeWeb !== singleton) return;
       activePrefs = readFanframePrefs();
-      applyWebEnhancements();
+      removeWebEnhancements();
+      syncHost();
     },
     syncMode: (darkHint?: boolean) => {
       activeSyncMode?.(darkHint);
     },
     teardown: () => {
-      clearMediaMemoryCache();
+      routeObserver.disconnect();
+      window.removeEventListener("online", retryPendingHosts);
+      window.removeEventListener("focus", retryPendingHosts);
+      window.navigation?.removeEventListener("currententrychange", syncHost);
+      window.removeEventListener("popstate", syncHost);
+      window.removeEventListener("hashchange", syncHost);
+      removeWebEnhancements();
       clearWebToast();
-      if (activeTeardown) {
-        activeTeardown();
-        activeTeardown = null;
-      }
     },
   };
+  for (const [key, entry] of previous?.openFileInvokers ?? []) hosts.set(key, entry);
+  // Also catch SPA transitions in webviews without Navigation API events.
+  routeObserver.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("online", retryPendingHosts);
+  window.addEventListener("focus", retryPendingHosts);
+  window.navigation?.addEventListener("currententrychange", syncHost);
+  window.addEventListener("popstate", syncHost);
+  window.addEventListener("hashchange", syncHost);
   window.__paseoFanframeWeb = singleton;
+  return singleton;
+}
 
+let localWebInstalls = 0;
+
+export function installFanframeWeb(host?: {
+  invoke: WebOpenFileInvoker;
+  loadServerId: () => Promise<string | null>;
+}): () => void {
+  if (Platform.OS !== "web") return () => {};
+  activePrefs = readFanframePrefs();
+  const existing = window.__paseoFanframeWeb;
+  const singleton = existing && existing.version >= FANFRAME_WEB_SINGLETON_VERSION
+    ? existing : createWebSingleton(existing);
+  localWebInstalls += 1;
+  singleton.refCount += 1;
+  // A per-module sequence would collide when two hosts evaluate the bundle separately.
+  const key = Symbol("fanframe-host");
+  if (host) {
+    singleton.openFileInvokers.set(key, { ...host, serverId: null, resolveServerId: null });
+  } else {
+    singleton.syncHost();
+  }
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    clearCrossImageUrlCache();
-    singleton.refCount -= 1;
-    if (singleton.refCount <= 0 && window.__paseoFanframeWeb === singleton) {
-      singleton.teardown();
-      delete window.__paseoFanframeWeb;
+    if (--localWebInstalls === 0) {
+      clearCrossImageUrlCache();
+      clearMediaMemoryCache();
     }
+    singleton.refCount -= 1;
+    if (host) window.__paseoFanframeWeb?.openFileInvokers.delete(key);
+    singleton.syncHost();
   };
 }
 
@@ -2030,6 +2065,7 @@ function mountSquareSpinners(): () => void {
   };
 }
 
+const SIDEBAR_NAV_SCROLL = '[data-testid="sidebar-nav-scroll"]';
 const SIDEBAR_NAV_ATTRS = [
   "data-ff-sidebar-nav-grid",
   "data-ff-sidebar-nav-custom",
@@ -2044,12 +2080,10 @@ const SIDEBAR_NAV_ATTRS = [
 function mountSidebarNavGrid(): () => void {
   if (Platform.OS !== "web") return () => {};
 
-  const HEADER_ITEM_SELECTOR =
-    '[data-testid="sidebar-global-new-workspace"],[data-testid="sidebar-sessions"],[data-testid="sidebar-search"],[data-testid="sidebar-schedules"]';
   const STANDARD_NAV_BTN_SELECTOR =
     '[data-testid="sidebar-global-new-workspace"],[data-testid="sidebar-sessions"],[data-testid="sidebar-search"],[data-testid="sidebar-schedules"],[data-testid^="plugin-sidebar-"]';
   const tracked = new Set<DomElement>();
-  const titledBtns = new Set<DomElement>();
+  const titledBtns = new Map<DomElement, string>();
   let frame = 0;
 
   const mark = (el: DomElement, attr: (typeof SIDEBAR_NAV_ATTRS)[number]) => {
@@ -2063,27 +2097,6 @@ function mountSidebarNavGrid(): () => void {
     for (const attr of SIDEBAR_NAV_ATTRS) {
       if (el.getAttribute(attr) !== null) el.removeAttribute(attr);
     }
-  };
-
-  const isInvalidContainer = (el: DomElement | null): boolean => {
-    if (!el || el === document.body || el === document.documentElement) return true;
-    if (
-      el.querySelector(
-        '[data-testid^="sidebar-workspace-row-"],[data-testid="sidebar-usage-icon"],textarea',
-      )
-    ) {
-      return true;
-    }
-    return false;
-  };
-
-  const findCommonAncestor = (a: DomElement, b: DomElement): DomElement | null => {
-    let cur: DomElement | null = a.parentElement;
-    for (let depth = 0; cur && depth < 6; depth++) {
-      if (cur.contains?.(b)) return isInvalidContainer(cur) ? null : cur;
-      cur = cur.parentElement;
-    }
-    return null;
   };
 
   const collectGridItems = (root: DomElement): DomElement[] => {
@@ -2102,62 +2115,39 @@ function mountSidebarNavGrid(): () => void {
   const findLabelChild = (btn: DomElement): DomElement | null => {
     if (!btn.children) return null;
     for (const child of btn.children) {
-      if (child.querySelector("svg")) continue;
+      if (child.matches("svg") || child.querySelector("svg")) continue;
       if ((child.textContent ?? "").trim().length > 0) return child;
     }
     return null;
   };
 
+  // In 0.20 each labeled button lives in a row and a padded item. In 0.21
+  // the same search/new IDs also occur on standalone, icon-only titlebar buttons.
+  // Stay inside one ScrollView, including when only one built-in row is visible.
+  const findNavRows = (scroll: DomElement): DomElement | null => {
+    for (const btn of scroll.querySelectorAll(STANDARD_NAV_BTN_SELECTOR)) {
+      if (!btn.matches('button,[role="button"]') || !findLabelChild(btn)) continue;
+      const item = btn.parentElement?.parentElement;
+      let group = item?.parentElement;
+      // Mobile wraps the first item next to the close button.
+      if (group?.parentElement?.querySelector(':scope > [data-testid="sidebar-close"]')) {
+        group = group.parentElement.parentElement;
+      }
+      while (group && group !== scroll && window.getComputedStyle?.(group)?.display === "contents") {
+        group = group.parentElement;
+      }
+      if (group && group !== scroll && scroll.contains?.(group)) return group;
+    }
+    return null;
+  };
+
+  const clearTitle = (btn: DomElement, title: string) => {
+    if (btn.getAttribute("title") === title) btn.removeAttribute("title");
+    titledBtns.delete(btn);
+  };
+
   const scan = () => {
     frame = 0;
-
-    // Prune disconnected references.
-    for (const el of Array.from(tracked)) {
-      if (!el.isConnected) tracked.delete(el);
-    }
-    for (const btn of Array.from(titledBtns)) {
-      if (!btn.isConnected) titledBtns.delete(btn);
-    }
-
-    const anchors = Array.from(document.body.querySelectorAll(HEADER_ITEM_SELECTOR));
-    const containers = new Set<DomElement>();
-
-    if (anchors.length >= 2) {
-      for (let i = 0; i < anchors.length; i++) {
-        const a = anchors[i]!;
-        for (let j = i + 1; j < anchors.length; j++) {
-          const anc = findCommonAncestor(a, anchors[j]!);
-          if (anc) {
-            containers.add(anc);
-            break;
-          }
-        }
-      }
-    } else if (anchors.length === 1) {
-      const btn = anchors[0]!;
-      const containerCompact = btn.parentElement?.parentElement ?? null;
-      const parent = containerCompact?.parentElement ?? null;
-      if (parent && !isInvalidContainer(parent)) {
-        // If wrapped in mobile firstRowItem -> firstRow, step up to SidebarNavRows.
-        const grandParent = parent.parentElement;
-        const greatGrandParent = grandParent?.parentElement ?? null;
-        if (
-          grandParent &&
-          greatGrandParent &&
-          !isInvalidContainer(greatGrandParent) &&
-          Array.from(grandParent.querySelectorAll('button,[role="button"]')).length > 1
-        ) {
-          containers.add(greatGrandParent);
-        } else {
-          containers.add(parent);
-        }
-      }
-    }
-
-    // Keep only the outermost valid SidebarNavRows container per subtree.
-    const resolvedContainers = Array.from(containers).filter(
-      (c) => !Array.from(containers).some((other) => other !== c && other.contains?.(c)),
-    );
 
     const nextMarkedAttrs = new Map<DomElement, Set<(typeof SIDEBAR_NAV_ATTRS)[number]>>();
     const markActive = (el: DomElement, attr: (typeof SIDEBAR_NAV_ATTRS)[number]) => {
@@ -2170,7 +2160,9 @@ function mountSidebarNavGrid(): () => void {
       attrs.add(attr);
     };
 
-    for (const gridEl of resolvedContainers) {
+    for (const scroll of document.body.querySelectorAll(SIDEBAR_NAV_SCROLL)) {
+      const gridEl = findNavRows(scroll);
+      if (!gridEl) continue;
       const items = collectGridItems(gridEl);
       if (items.length < 2) continue;
 
@@ -2187,16 +2179,11 @@ function mountSidebarNavGrid(): () => void {
           continue;
         }
 
-        const hasGlobalNewWorkspace = Boolean(
-          item.querySelector('[data-testid="sidebar-global-new-workspace"]'),
-        );
         const hasMobileCloseSibling =
           standardButtons.length === 1 &&
           buttons.length === 2 &&
-          buttons.some((btn) => btn.parentElement === item && !btn.matches(STANDARD_NAV_BTN_SELECTOR));
-        const isFullRow = hasGlobalNewWorkspace || hasMobileCloseSibling;
-
-        if (isFullRow) {
+          buttons.some((btn) => btn.parentElement === item && btn.matches('[data-testid="sidebar-close"]'));
+        if (hasMobileCloseSibling) {
           markActive(item, "data-ff-sidebar-nav-full");
           for (const btn of buttons) {
             markActive(btn, "data-ff-sidebar-nav-btn");
@@ -2236,13 +2223,16 @@ function mountSidebarNavGrid(): () => void {
           const labelText = (labelEl.textContent ?? "").trim();
           if (labelText && !btn.getAttribute("title")) {
             btn.setAttribute("title", labelText);
-            titledBtns.add(btn);
+            titledBtns.set(btn, labelText);
           }
         }
       }
     }
 
     // Clear stale attributes from elements no longer part of a sidebar nav grid or whose role changed.
+    for (const [btn, title] of titledBtns) {
+      if (!nextMarkedAttrs.get(btn)?.has("data-ff-sidebar-nav-btn")) clearTitle(btn, title);
+    }
     for (const el of Array.from(tracked)) {
       const activeAttrs = nextMarkedAttrs.get(el);
       if (!activeAttrs) {
@@ -2280,7 +2270,9 @@ function mountSidebarNavGrid(): () => void {
 
   scan();
   const observer = new MutationObserver(() => schedule());
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(document.body, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid", "role"],
+  });
 
   return () => {
     scheduled = false;
@@ -2288,8 +2280,7 @@ function mountSidebarNavGrid(): () => void {
     observer.disconnect();
     for (const el of tracked) clearElement(el);
     tracked.clear();
-    for (const btn of titledBtns) btn.removeAttribute("title");
-    titledBtns.clear();
+    for (const [btn, title] of titledBtns) clearTitle(btn, title);
   };
 }
 

@@ -40,7 +40,7 @@
 
 ### 🧭 Sidebar Density & Views · 侧栏布局与自定义视图
 - **Status · By Project Sidebar View (`状态 · 按项目分组`)** — A cross-platform custom sidebar view (`Settings → Sidebar → Sidebar view`) with Paseo's native row style & running-ring animations, a top configurable recently active projects staging section (hosting running + recently active projects without a duplicate Working group), flush-left status + project grouping without tree indentation or project count badges, time / workspace-initial / manual sort modes, device-persisted state, instant filtering, quick `+` creation, and row actions (rename, pin, archive).
-- **3-Column Top Navigation Grid** — Compresses the top sidebar links (`History`, `Search`, `Schedules`, and plugin items) into a compact 3-column icon-left/text-right grid with automatic ellipsis, cutting header height in half on both desktop and mobile web.
+- **3-Column Top Navigation Grid** — Groups labeled items inside the scrolling sidebar menu. On Paseo 0.21 the separate Search and New Workspace buttons keep their native horizontal layout. See the [0.20 and 0.21 browser checks](./docs/review-shots/topbar-021-fix/README.md).
 - **Unified 28px Row Cadence** — Aligns project rows, workspace rows, and nav buttons to the same clean 28px height.
 - **Project-Matched Title Colors** — Automatically tints project titles to match their letter-badge icon colors for instant visual scanning.
 
@@ -106,6 +106,7 @@ Every enhancement can be toggled independently in **Settings → Plugins → Fan
 | **Sharp Corners & Solid Overlays** | On | 0px corners, opaque popups, non-outline focus, square running spinner |
 | **Low-Saturation Markdown Palette** | On | Adaptive dark/light syntax colors for Markdown elements |
 | **3-Tier Prose Brightness Layering** | On | Clause-level OKLab luminance rhythm + bracket/number accents |
+| **Try xHighLight (`试用 xHighLight`)** | Off | Requires prose layering. Uses the bundled 2.3.0 reader for assistant replies on web and desktop. Turn it off to restore classic highlighting. |
 | **Restrained Micro-Motion** | On | Smooth color & disclosure transitions (`prefers-reduced-motion` aware) |
 | **Cross-Device File Pill (`传文件`)** | On | Chunked file & compressed image upload button in the composer track bar |
 | **3-Column Sidebar Nav Grid** | On | Compact 3-column grid for top sidebar navigation (desktop & mobile web) |
@@ -162,4 +163,4 @@ paseo plugin reload paseo-fanframe
 
 FanFrame owns its visualization markers and renders mixed assistant replies in order. A host-scoped `paseo.rich-fence.v1` adapter can supply a component for a namespaced `*-media` fence. The adapter keeps its own RPC and file-access rules. A missing or unloaded adapter leaves the original fence readable as Markdown. No external plugin is required for FanFrame charts or native FanFrame media.
 
-`npm test` checks standalone rendering, both transformer orders when the sibling Watch checkout (or `PASEO_WATCH_SOURCE`) is available, and clean store compilation. `npm run build` runs the clean store compilation check alone.
+`npm test` checks sidebar layout and host cleanup in an isolated browser, reader settings, workspace statuses, standalone rendering, both transformer orders when the sibling Watch checkout (or `PASEO_WATCH_SOURCE`) is available, and clean store compilation. Set `KFL_CHROMIUM` to a local Chromium executable or run `npx playwright-core install chromium` once. On Windows the tests can also launch installed Chrome with a temporary profile. `npm run build` runs the clean store compilation check alone and needs no browser.
