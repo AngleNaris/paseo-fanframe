@@ -1,7 +1,7 @@
 import type {
   PluginTheme,
   PluginWorkspaceSnapshot,
-  WorkspaceIndicator,
+  WorkspaceIndicator as SdkWorkspaceIndicator,
 } from "@getpaseo/plugin";
 import {
   type PluginClientContext,
@@ -70,7 +70,9 @@ const sidebarMessages = defineTranslations({
         failed: "Failed",
         attention: "Ready to review",
         running: "Working",
+        waiting: "Waiting",
         done: "Done",
+        unknown: "Other statuses",
       },
       project: {
         newWorkspace: "New conversation in {{project}}",
@@ -157,7 +159,9 @@ const sidebarMessages = defineTranslations({
         failed: "失败",
         attention: "待查看",
         running: "运行中",
+        waiting: "等待中",
         done: "已完成",
+        unknown: "其他状态",
       },
       project: {
         newWorkspace: "在 {{project}} 中新建对话",
@@ -216,13 +220,18 @@ const sidebarMessages = defineTranslations({
   },
 });
 
-// "running" is intentionally omitted: running conversations live in the top Recently Active staging section.
-const STATUS_BUCKET_ORDER: readonly WorkspaceIndicator[] = [
+// The 0.17 SDK predates "waiting". Keep the displayable states local to the sidebar.
+// "running" lives in Recently Active, even when the time window is disabled.
+const STATUS_BUCKET_ORDER = [
   "needs_input",
   "failed",
   "attention",
+  "waiting",
   "done",
-];
+  "unknown",
+] as const satisfies readonly (SdkWorkspaceIndicator | "waiting" | "unknown")[];
+
+type WorkspaceIndicator = (typeof STATUS_BUCKET_ORDER)[number] | "running";
 
 const PINNED_GROUP_KEY = "__fanframe_pinned__";
 const RECENT_SECTION = "__fanframe_recent__";
@@ -387,18 +396,13 @@ function formatRelativeTime(
   return `${diffMo}mo`;
 }
 
-function isWorkspaceIndicator(value: string): value is WorkspaceIndicator {
-  return (
-    value === "needs_input" ||
-    value === "failed" ||
-    value === "attention" ||
-    value === "running" ||
-    value === "done"
-  );
+function normalizeWorkspaceIndicator(value: unknown): WorkspaceIndicator {
+  if (value === "running") return value;
+  return STATUS_BUCKET_ORDER.find((bucket) => bucket === value) ?? "unknown";
 }
 
 function getStatusPresentation(
-  bucket: WorkspaceIndicator,
+  bucket: unknown,
   theme: PluginTheme,
   dark: boolean,
 ): { icon: string; color: string } {
@@ -412,8 +416,12 @@ function getStatusPresentation(
       return { icon: "CircleCheck", color: c.statusSuccess };
     case "running":
       return { icon: "CircleDot", color: dark ? "#5caaf6" : "#2563eb" };
+    case "waiting":
+      return { icon: "CircleDashed", color: dark ? "#5caaf6" : "#2563eb" };
     case "done":
       return { icon: "CircleCheck", color: c.foregroundMuted };
+    default:
+      return { icon: "CircleHelp", color: dark ? "#9ca3af" : "#6b7280" };
   }
 }
 
@@ -700,82 +708,58 @@ function WorkspaceStatusVisual({
   loading,
   theme,
   dark,
+  badgeBackdrop,
 }: {
-  bucket: WorkspaceIndicator;
+  bucket: unknown;
   loading: boolean;
   theme: PluginTheme;
   dark: boolean;
+  badgeBackdrop?: string;
 }) {
-  const { color } = getStatusPresentation(bucket, theme, dark);
-  const runningColor = getStatusPresentation("running", theme, dark).color;
+  const status = loading ? "running" : normalizeWorkspaceIndicator(bucket);
+  const { icon, color } = getStatusPresentation(status, theme, dark);
 
-  if (loading || bucket === "running") {
-    return (
-      <View
-        style={{
-          width: LEADING_SLOT_WIDTH,
-          height: TITLE_LINE_HEIGHT,
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <RunningStatusRing color={runningColor} />
-      </View>
-    );
-  }
-  if (bucket === "needs_input") {
-    return (
-      <View
-        style={{
-          width: LEADING_SLOT_WIDTH,
-          height: TITLE_LINE_HEIGHT,
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <Icon name="CircleAlert" size={12} color={color} />
-      </View>
-    );
-  }
-  if (bucket === "failed") {
-    return (
-      <View
-        style={{
-          width: LEADING_SLOT_WIDTH,
-          height: TITLE_LINE_HEIGHT,
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <Icon name="CircleX" size={12} color={color} />
-      </View>
-    );
-  }
-  if (bucket === "attention") {
-    return (
-      <View
-        style={{
-          width: LEADING_SLOT_WIDTH,
-          height: TITLE_LINE_HEIGHT,
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
+  if (badgeBackdrop !== undefined) {
+    if (status === "done") return null;
+    if (status === "running") {
+      return (
+        <View style={{ position: "absolute", right: -5, bottom: -5 }}>
+          <RunningStatusRing color={color} backdropColor={badgeBackdrop} />
+        </View>
+      );
+    }
+    if (status === "waiting" || status === "unknown") {
+      return (
         <View
           style={{
-            width: 6,
-            height: 6,
+            position: "absolute",
+            right: -4,
+            bottom: -4,
             borderRadius: 999,
-            backgroundColor: color,
+            backgroundColor: badgeBackdrop,
           }}
-        />
-      </View>
+        >
+          <Icon name={icon} size={12} color={color} />
+        </View>
+      );
+    }
+    return (
+      <View
+        style={{
+          position: "absolute",
+          right: -3,
+          bottom: -3,
+          width: 8,
+          height: 8,
+          borderRadius: 999,
+          backgroundColor: color,
+          borderWidth: 1.5,
+          borderColor: badgeBackdrop,
+        }}
+      />
     );
   }
+
   return (
     <View
       style={{
@@ -786,15 +770,21 @@ function WorkspaceStatusVisual({
         flexShrink: 0,
       }}
     >
-      <View
-        style={{
-          width: 6,
-          height: 6,
-          borderRadius: 999,
-          backgroundColor: theme.colors.foregroundMuted,
-          opacity: 0.3,
-        }}
-      />
+      {status === "running" ? (
+        <RunningStatusRing color={color} />
+      ) : status === "attention" || status === "done" ? (
+        <View
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: 999,
+            backgroundColor: color,
+            opacity: status === "done" ? 0.3 : 1,
+          }}
+        />
+      ) : (
+        <Icon name={icon} size={12} color={color} />
+      )}
     </View>
   );
 }
@@ -1001,28 +991,13 @@ const WorkspaceItemRow = memo(function WorkspaceItemRow({
                     {getProjectInitial(ws.projectDisplayName)}
                   </Text>
                 </View>
-                {ws.indicator === "running" || isArchiving ? (
-                  <View style={{ position: "absolute", right: -5, bottom: -5 }}>
-                    <RunningStatusRing
-                      color={getStatusPresentation("running", view.theme, dark).color}
-                      backdropColor={badgeBackdrop}
-                    />
-                  </View>
-                ) : ws.indicator !== "done" ? (
-                  <View
-                    style={{
-                      position: "absolute",
-                      right: -3,
-                      bottom: -3,
-                      width: 8,
-                      height: 8,
-                      borderRadius: 999,
-                      backgroundColor: getStatusPresentation(ws.indicator, view.theme, dark).color,
-                      borderWidth: 1.5,
-                      borderColor: badgeBackdrop,
-                    }}
-                  />
-                ) : null}
+                <WorkspaceStatusVisual
+                  bucket={ws.indicator}
+                  loading={isArchiving}
+                  theme={view.theme}
+                  dark={dark}
+                  badgeBackdrop={badgeBackdrop}
+                />
               </View>
             </View>
           ) : (
@@ -1467,9 +1442,10 @@ const StatusBucketSection = memo(function StatusBucketSection({
     [data.projects],
   );
 
+  const bucket = normalizeWorkspaceIndicator(data.bucket);
   const handleToggle = useCallback(() => {
-    onToggleBucket(data.bucket);
-  }, [onToggleBucket, data.bucket]);
+    onToggleBucket(bucket);
+  }, [onToggleBucket, bucket]);
 
   const handleMoveProject = useCallback(
     (projectKey: string, dir: "up" | "down") => {
@@ -1479,8 +1455,8 @@ const StatusBucketSection = memo(function StatusBucketSection({
   );
 
   const c = view.theme.colors;
-  const { icon, color } = getStatusPresentation(data.bucket, view.theme, dark);
-  const statusLabel = t(`status.${data.bucket}`);
+  const { icon, color } = getStatusPresentation(bucket, view.theme, dark);
+  const statusLabel = t(`status.${bucket}`);
 
   const containsActive =
     view.active.workspace !== null &&
@@ -1815,7 +1791,8 @@ function WorkspaceActionsModal({
   const canSaveRename = !busy && trimmedDraft.length > 0 && trimmedDraft !== currentTitle;
   const isPinned = ws.pinnedAt !== null;
   const hostLabel = hostLabelById.get(ws.hostId);
-  const statusText = ws.indicatorLabel ?? t(`status.${ws.indicator}`);
+  const statusText =
+    ws.indicatorLabel?.trim() || t(`status.${normalizeWorkspaceIndicator(ws.indicator)}`);
 
   const posInList = target.visibleKeys.indexOf(targetRef.key);
   const canMoveUp = manualMode && posInList > 0;
@@ -2616,9 +2593,7 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
     orderBy: baseComparator,
     groupBy: (ws) => {
       const keys: Array<{ key: string; title: string }> = [];
-      const bucket: WorkspaceIndicator = isWorkspaceIndicator(ws.indicator)
-        ? ws.indicator
-        : "done";
+      const bucket = normalizeWorkspaceIndicator(ws.indicator);
 
       if (ws.pinnedAt !== null) {
         keys.push({ key: PINNED_GROUP_KEY, title: PINNED_GROUP_KEY });
@@ -2684,7 +2659,7 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
           continue;
         }
 
-        const bucket: WorkspaceIndicator = isWorkspaceIndicator(section) ? section : "done";
+        const bucket = normalizeWorkspaceIndicator(section);
         const list = byBucket.get(bucket) ?? [];
         list.push(subGroup);
         byBucket.set(bucket, list);
