@@ -1,7 +1,7 @@
 import type {
   PluginTheme,
   PluginWorkspaceSnapshot,
-  WorkspaceIndicator,
+  WorkspaceIndicator as SDKWorkspaceIndicator,
 } from "@getpaseo/plugin";
 import {
   type PluginClientContext,
@@ -71,6 +71,8 @@ const sidebarMessages = defineTranslations({
         failed: "Failed",
         attention: "Ready to review",
         running: "Working",
+        waiting: "Waiting",
+        other: "Other",
         done: "Done",
       },
       project: {
@@ -158,6 +160,8 @@ const sidebarMessages = defineTranslations({
         failed: "失败",
         attention: "待查看",
         running: "运行中",
+        waiting: "等待中",
+        other: "其他",
         done: "已完成",
       },
       project: {
@@ -217,12 +221,17 @@ const sidebarMessages = defineTranslations({
   },
 });
 
+// The pinned SDK predates Paseo’s waiting state. Keep newer host values out of Done.
+type WorkspaceIndicator = SDKWorkspaceIndicator | "waiting" | "other";
+
 // "running" is intentionally omitted: running conversations live in the top Recently Active staging section.
 const STATUS_BUCKET_ORDER: readonly WorkspaceIndicator[] = [
   "needs_input",
   "failed",
+  "waiting",
   "attention",
   "done",
+  "other",
 ];
 
 const PINNED_GROUP_KEY = "__fanframe_pinned__";
@@ -362,14 +371,9 @@ function formatRelativeTime(
   return `${diffMo}mo`;
 }
 
-function isWorkspaceIndicator(value: string): value is WorkspaceIndicator {
-  return (
-    value === "needs_input" ||
-    value === "failed" ||
-    value === "attention" ||
-    value === "running" ||
-    value === "done"
-  );
+function normalizeIndicator(value: string): WorkspaceIndicator {
+  if (value === "running") return value;
+  return STATUS_BUCKET_ORDER.find((bucket) => bucket === value) ?? "other";
 }
 
 function getStatusPresentation(
@@ -387,8 +391,12 @@ function getStatusPresentation(
       return { icon: "CircleCheck", color: c.statusSuccess };
     case "running":
       return { icon: "CircleDot", color: dark ? "#5caaf6" : "#2563eb" };
+    case "waiting":
+      return { icon: "Clock", color: c.accent };
     case "done":
       return { icon: "CircleCheck", color: c.foregroundMuted };
+    default:
+      return { icon: "CircleDot", color: c.foregroundMuted };
   }
 }
 
@@ -681,7 +689,7 @@ function WorkspaceStatusVisual({
   theme: PluginTheme;
   dark: boolean;
 }) {
-  const { color } = getStatusPresentation(bucket, theme, dark);
+  const { icon, color } = getStatusPresentation(bucket, theme, dark);
   const runningColor = getStatusPresentation("running", theme, dark).color;
 
   if (loading || bucket === "running") {
@@ -699,7 +707,7 @@ function WorkspaceStatusVisual({
       </View>
     );
   }
-  if (bucket === "needs_input") {
+  if (bucket === "needs_input" || bucket === "waiting") {
     return (
       <View
         style={{
@@ -710,7 +718,7 @@ function WorkspaceStatusVisual({
           flexShrink: 0,
         }}
       >
-        <Icon name="CircleAlert" size={12} color={color} />
+        <Icon name={icon} size={12} color={color} />
       </View>
     );
   }
@@ -1790,7 +1798,7 @@ function WorkspaceActionsModal({
   const canSaveRename = !busy && trimmedDraft.length > 0 && trimmedDraft !== currentTitle;
   const isPinned = ws.pinnedAt !== null;
   const hostLabel = hostLabelById.get(ws.hostId);
-  const statusText = ws.indicatorLabel ?? t(`status.${ws.indicator}`);
+  const statusText = ws.indicatorLabel ?? t(`status.${normalizeIndicator(ws.indicator)}`);
 
   const posInList = target.visibleKeys.indexOf(targetRef.key);
   const canMoveUp = manualMode && posInList > 0;
@@ -2594,9 +2602,7 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
     orderBy: baseComparator,
     groupBy: (ws) => {
       const keys: Array<{ key: string; title: string }> = [];
-      const bucket: WorkspaceIndicator = isWorkspaceIndicator(ws.indicator)
-        ? ws.indicator
-        : "done";
+      const bucket = normalizeIndicator(ws.indicator);
 
       if (ws.pinnedAt !== null) {
         keys.push({ key: PINNED_GROUP_KEY, title: PINNED_GROUP_KEY });
@@ -2662,7 +2668,7 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
           continue;
         }
 
-        const bucket: WorkspaceIndicator = isWorkspaceIndicator(section) ? section : "done";
+        const bucket = normalizeIndicator(section);
         const list = byBucket.get(bucket) ?? [];
         list.push(subGroup);
         byBucket.set(bucket, list);
