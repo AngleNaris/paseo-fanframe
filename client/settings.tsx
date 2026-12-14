@@ -278,11 +278,19 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
             }}
           />
           <SettingsSwitch
-            label="正文标点三档亮度分层（括号钢蓝 / 数字琥珀）"
+            label="正文三档亮度分层"
             value={prefs.proseLayering}
             disabled={!isWeb}
             onValueChange={(value) => {
               setPrefs(updateFanframePrefs({ proseLayering: value }));
+            }}
+          />
+          <SettingsSwitch
+            label="试用 xHighLight（仅助手回复，关闭恢复经典染色）"
+            value={prefs.xhighlightTrial}
+            disabled={!isWeb || !prefs.proseLayering}
+            onValueChange={(value) => {
+              setPrefs(updateFanframePrefs({ xhighlightTrial: value }));
             }}
           />
           <SettingsSwitch

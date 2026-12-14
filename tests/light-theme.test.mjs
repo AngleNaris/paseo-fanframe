@@ -14,6 +14,7 @@ async function loadWebHelpers() {
         detectDarkModeFromClassList,
         resolveDarkModeFromSignals,
         syncFanframeThemeMode,
+        readFanframePrefs,
       } from "./client/web";`,
       resolveDir: root,
     },
@@ -44,6 +45,27 @@ async function loadWebHelpers() {
 }
 
 const web = await loadWebHelpers();
+
+test("xHighLight requires explicit opt-in and respects the independent prose switch", () => {
+  const prevWindow = globalThis.window;
+  try {
+    for (const [raw, expected, enabled] of [
+      [null, false, true],
+      ['{"proseLayering":false}', false, false],
+      ['{"xhighlightTrial":"true"}', false, true],
+      ['{"xhighlightTrial":true,"proseLayering":false}', true, false],
+      ["invalid JSON", false, true],
+    ]) {
+      globalThis.window = {localStorage: {getItem: () => raw}};
+      const prefs = web.readFanframePrefs();
+      assert.equal(prefs.xhighlightTrial, expected);
+      assert.equal(prefs.proseLayering, enabled);
+    }
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});
 
 test("isDarkColor parses 3/4/6/8-digit hex, rgb/rgba, and hsl/hsla accurately", () => {
   assert.equal(web.isDarkColor("#fff"), false);

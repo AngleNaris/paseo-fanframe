@@ -88,6 +88,7 @@ test("clean FanFrame store source compiles both entries with only host externals
     });
     assert.ok(result.outputFiles[0].contents.length > 10000);
     const inputs = Object.keys(result.metafile.inputs);
+    assert.equal(inputs.some(path => path.endsWith("vendor/xhighlight/index.js")), client);
     assert.ok(inputs.every(path => !path.includes("node_modules") && !path.startsWith((client ? "server" : "client") + "/")));
     assert.doesNotMatch(result.outputFiles[0].text, /@getpaseo\/client/);
   }

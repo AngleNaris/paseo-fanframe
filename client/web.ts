@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { mount as mountReader, type Controller } from "./vendor/xhighlight";
 import {
   type CrossFileKind,
   MAX_CROSS_FILE_BYTES,
@@ -33,6 +34,7 @@ export interface FanframePrefs {
   sharpCorners: boolean;
   markdownPalette: boolean;
   proseLayering: boolean;
+  xhighlightTrial: boolean;
   smoothMotion: boolean;
   crossImagePill: boolean;
   sidebarNavGrid: boolean;
@@ -44,6 +46,7 @@ const DEFAULT_PREFS: FanframePrefs = {
   sharpCorners: true,
   markdownPalette: true,
   proseLayering: true,
+  xhighlightTrial: false,
   smoothMotion: true,
   crossImagePill: true,
   sidebarNavGrid: true,
@@ -339,6 +342,7 @@ export function readFanframePrefs(): FanframePrefs {
         typeof parsed.proseLayering === "boolean"
           ? parsed.proseLayering
           : DEFAULT_PREFS.proseLayering,
+      xhighlightTrial: parsed.xhighlightTrial === true,
       smoothMotion:
         typeof parsed.smoothMotion === "boolean"
           ? parsed.smoothMotion
@@ -927,7 +931,19 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
 `);
   }
 
-  if (prefs.proseLayering) {
+  if (prefs.proseLayering && prefs.xhighlightTrial) {
+    parts.push(`
+/* Keep the host's column width, Markdown font and code styling. */
+[data-testid="agent-chat-scroll"][data-xhl-theme] {
+  --xhl-width: 100%;
+  --xhl-leading: 1.82;
+  --xhl-gap: 0.9em;
+}
+[data-testid="agent-chat-scroll"][data-xhl-theme] .enrm-text p[data-xhl-type] {
+  line-height: var(--xhl-leading) !important;
+}
+`);
+  } else if (prefs.proseLayering) {
     parts.push(`
 /* FanFrame: CSS Custom Highlight API prose brightness layering */
 html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-bracket) { color: #9cb8dc; }
@@ -1375,6 +1391,64 @@ function mountProseLayer(): () => void {
   };
 }
 
+// Only Markdown blocks in assistant replies opt in. The React renderer owns
+// every text node, selection serialization and the chat's scroll position.
+function mountChatReader(): () => void {
+  const readers = new Map<DomElement, Controller>();
+  const theme = () => document.documentElement.getAttribute(MODE_ATTR) === "light" ? "light" : "dark";
+  const blocks = ':is([data-testid="assistant-message"],[data-testid="fanframe-rich-message"]) .enrm-text :is(p,li,td,th,dt,dd)';
+  const exclude = [
+    ".katex", ".katex-display", "[data-math-source]", '[role="navigation"]', '[role="toolbar"]',
+    '[data-paseo-markdown-tag="pre"]', '[data-paseo-markdown-tag="code"]',
+    '[data-paseo-markdown-tag="a"]', "[data-paseo-markdown-ignore]", "[data-paseo-markdown-fence-source]",
+    '[data-testid^="fanframe-media-"]', '[data-testid^="fanframe-rich-viz"]',
+    '[data-testid^="fanframe-ask-question-"]', '[data-testid^="fanframe-custom-"]',
+  ].join(",");
+  const attach = (scroll: DomElement) => {
+    if (!scroll.isConnected || readers.has(scroll)) return;
+    const reader = mountReader(scroll, {
+      blocks, exclude, scroller: scroll, fallback: false, theme: theme(),
+      watchAttributes: ["data-paseo-markdown-tag", "data-paseo-markdown-ignore", "data-testid"],
+      preset: "adaptive", structure: "off",
+      comfort: { type: true, cues: true, groups: false, flow: false },
+    });
+    readers.set(scroll, reader);
+  };
+  for (const scroll of document.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
+  const observer = new MutationObserver((changes) => {
+    for (const [scroll, reader] of readers) {
+      if (scroll.isConnected && scroll.matches(CHAT_SCROLL_SELECTOR)) continue;
+      reader.destroy();
+      readers.delete(scroll);
+    }
+    for (const change of changes) {
+      if (change.type === "attributes") {
+        if (change.target === document.documentElement) {
+          for (const reader of readers.values()) reader.update({ theme: theme() });
+        } else if ((change.target as DomElement).matches(CHAT_SCROLL_SELECTOR)) {
+          attach(change.target as DomElement);
+        }
+        continue;
+      }
+      for (const node of change.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const el = node as DomElement;
+        if (el.matches(CHAT_SCROLL_SELECTOR)) attach(el);
+        else if (!el.closest(CHAT_SCROLL_SELECTOR)) {
+          for (const scroll of el.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
+        }
+      }
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid"] });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: [MODE_ATTR] });
+  return () => {
+    observer.disconnect();
+    for (const reader of readers.values()) reader.destroy();
+    readers.clear();
+  };
+}
+
 function applyWebEnhancements(): void {
   if (Platform.OS !== "web") return;
   if (activeTeardown) {
@@ -1450,7 +1524,8 @@ function applyWebEnhancements(): void {
   colorSchemeMedia?.addEventListener?.("change", scheduleSyncMode);
   window.addEventListener("focus", scheduleSyncMode);
 
-  const stopProse = activePrefs.proseLayering ? mountProseLayer() : () => {};
+  const stopProse = !activePrefs.proseLayering ? () => {}
+    : activePrefs.xhighlightTrial ? mountChatReader() : mountProseLayer();
   const stopMotion = activePrefs.smoothMotion ? mountFanframeMotion() : () => {};
 
   // Keep the scroll-to-bottom button's right edge aligned with the composer box.
@@ -1794,7 +1869,7 @@ export function registerWebFileLinkInvoker(
   };
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 9;
+const FANFRAME_WEB_SINGLETON_VERSION = 10;
 
 export function installFanframeWeb(): () => void {
   if (Platform.OS !== "web") return () => {};
