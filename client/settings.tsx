@@ -7,7 +7,7 @@ import {
   SettingsSwitch,
   TextInput,
 } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { createElement, useEffect, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { mediaAccessSettings } from "../shared/media";
 import {
@@ -75,6 +75,102 @@ const XHIGHLIGHT_BLEED_STRENGTH_OPTIONS: readonly { label: string; value: string
   { label: "120%", value: "1.2" },
   { label: "150%（饱和上限）", value: "1.5" },
 ];
+
+interface SettingsRangeRowProps {
+  label: string;
+  hint: string;
+  ariaLabel: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  readout: string;
+  isDefault: boolean;
+  disabled: boolean;
+  colors: {
+    foreground: string;
+    foregroundMuted: string;
+    border: string;
+    surface0: string;
+    accent: string;
+  };
+  onChange: (value: number) => void;
+  onReset: () => void;
+}
+
+function SettingsRangeRow({
+  label,
+  hint,
+  ariaLabel,
+  value,
+  min,
+  max,
+  step,
+  readout,
+  isDefault,
+  disabled,
+  colors: c,
+  onChange,
+  onReset,
+}: SettingsRangeRowProps) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 18,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
+        borderBottomWidth: 1,
+        borderBottomColor: c.border,
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <Text style={{ color: c.foreground, fontSize: 13.5, fontWeight: "500" }}>{label}</Text>
+        <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{hint}</Text>
+      </View>
+      <View style={{ width: 320, maxWidth: "52%", gap: 5 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>{readout}</Text>
+          {!isDefault && !disabled ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`重置${label}`}
+              onPress={onReset}
+              style={{
+                paddingHorizontal: 6,
+                paddingVertical: 2,
+                borderWidth: 1,
+                borderColor: c.border,
+                backgroundColor: c.surface0,
+              }}
+            >
+              <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>重置</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {Platform.OS === "web"
+          ? createElement("input", {
+              type: "range",
+              "data-ff-range": "true",
+              "aria-label": ariaLabel,
+              min,
+              max,
+              step,
+              value,
+              disabled,
+              onChange: (event: { target?: { value?: string } }) => {
+                const next = Number(event?.target?.value);
+                if (Number.isFinite(next)) onChange(next);
+              },
+            })
+          : null}
+      </View>
+    </View>
+  );
+}
 
 function isAbsoluteDirInput(value: string): boolean {
   const trimmed = value.trim();
@@ -341,7 +437,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="试用 xHighLight（仅助手回复，关闭恢复经典染色）"
-            hint="启用连续句阶主从、朱墨领起、等亮度 OKLCH 数字染色晕散、黑体打底与楷体引文点缀、夜庭菱钻纯实线条（仅引文保留左竖线）及句级驻留提灯；开启后在下方展开微调项。"
+            hint="默认采用方案 E 语义配色（数字绿 / 代码链接蓝 / 标题紫青 / 括注金黄）与等亮度 OKLCH 数字晕散，支持实时零重扫调节饱和度与色相偏移；开启后在下方展开微调项。"
             value={prefs.xhighlightTrial}
             disabled={!isWeb || !prefs.proseLayering}
             onValueChange={(value) => {
@@ -376,6 +472,53 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
                 disabled={!isWeb || !prefs.proseLayering}
                 onValueChange={(value) => {
                   setPrefs(updateFanframePrefs({ xhighlightScale: value }));
+                }}
+              />
+              <SettingsRangeRow
+                label="饱和度调整（chromaScale）"
+                hint="锁死原 OKLCH 明度 L 等比例缩放全色板彩度（0.00× 素灰 → 1.00× 默认方案 E → 1.50× 高饱和），拖动实时零重扫生效。"
+                ariaLabel="饱和度调整（chromaScale）"
+                value={prefs.xhighlightChromaScale}
+                min={0}
+                max={1.5}
+                step={0.05}
+                readout={`${prefs.xhighlightChromaScale.toFixed(2)}×${Math.abs(prefs.xhighlightChromaScale - 1) < 0.001 ? "（默认）" : ""}`}
+                isDefault={Math.abs(prefs.xhighlightChromaScale - 1) < 0.001}
+                disabled={!isWeb || !prefs.proseLayering}
+                colors={c}
+                onChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightChromaScale: value }));
+                }}
+                onReset={() => {
+                  setPrefs(updateFanframePrefs({ xhighlightChromaScale: 1 }));
+                }}
+              />
+              <SettingsRangeRow
+                label="色相比例偏移（hueShift）"
+                hint="在 OKLCH 色环按比例旋转全部语义色相（0% 默认方案 E · 50% / +180° 冷暖互换），锁死原明度 L 且实时零重扫生效。"
+                ariaLabel="色相比例偏移（hueShift）"
+                value={prefs.xhighlightHueShift}
+                min={0}
+                max={0.99}
+                step={0.01}
+                readout={`${Math.round(prefs.xhighlightHueShift * 100)}% · ${prefs.xhighlightHueMirror ? "镜像+" : "+"}${Math.round(prefs.xhighlightHueShift * 360)}°`}
+                isDefault={prefs.xhighlightHueShift === 0}
+                disabled={!isWeb || !prefs.proseLayering}
+                colors={c}
+                onChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightHueShift: value }));
+                }}
+                onReset={() => {
+                  setPrefs(updateFanframePrefs({ xhighlightHueShift: 0 }));
+                }}
+              />
+              <SettingsSwitch
+                label="色相冷暖镜像（hueMirror）"
+                hint="绕 152° 冷暖轴镜像全部语义色相，可与色相偏移叠加，保持明度 L 与对比阶梯不变，实时零重扫生效。"
+                value={prefs.xhighlightHueMirror}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightHueMirror: value }));
                 }}
               />
               <SettingsSwitch

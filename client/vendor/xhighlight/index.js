@@ -914,39 +914,40 @@ var style_default = `@font-face {
 [data-xhl-theme="dark"] {
   --xhl-base: #d6ccbc;
   --xhl-surface: #1c1e23;
-  --xhl-bg: #212120;
+  --xhl-bg: #21211f;
   --xhl-warm: #e4ded2;
-  --xhl-b: #9cb8dc;
-  --xhl-n: #ddbc86;
-  --xhl-t: #cbb9da;
-  --xhl-q: #a8ccc2;
-  --xhl-l: #c0d9f5;
-  --xhl-g: #f2ce8c;
-  --xhl-a: #e5bfb2;
-  --xhl-h1: #c2d2e8;
-  --xhl-h2: #a9d0cf;
-  --xhl-h4: #d8cfc2;
-  --xhl-strong-ink: #cfbcea;
-  --xhl-em-ink: #dbb1c0;
-  --xhl-quote-ink: #c2cad6;
-  --xhl-quote-fill: rgb(156 184 220 / 7%);
-  --xhl-marker-ink: #d2b489;
+  --xhl-b: #cab891;
+  --xhl-n: #aacfac;
+  --xhl-t: #c5bbe3;
+  --xhl-q: #a7cfcb;
+  --xhl-l: #b7dcf0;
+  --xhl-g: #b7e1b9;
+  --xhl-a: #e8c2ad;
+  --xhl-h1: #cec4ec;
+  --xhl-h2: #9ed4d2;
+  --xhl-h3: #c7bee6;
+  --xhl-h4: #9fd5d4;
+  --xhl-strong-ink: #c8b398;
+  --xhl-em-ink: #c7c0ab;
+  --xhl-quote-ink: #bbcccb;
+  --xhl-quote-fill: rgb(158 212 210 / 5.5%);
+  --xhl-marker-ink: #9ac4c3;
   --xhl-caption-ink: #9b958b;
-  --xhl-link-ink: #9fc0e6;
-  --xhl-code-ink: #d8c7a8;
-  --xhl-code-fill: rgb(214 204 188 / 6.5%);
+  --xhl-link-ink: #a2c1e0;
+  --xhl-code-ink: #adcee7;
+  --xhl-code-fill: rgb(173 206 231 / 7.5%);
   --xhl-del-ink: #8e887f;
   --xhl-del-line: rgb(214 196 176 / 44%);
-  --xhl-mark-ink: #ecd5a6;
-  --xhl-mark-fill: rgb(226 184 108 / 16%);
+  --xhl-mark-ink: #e7d6b0;
+  --xhl-mark-fill: rgb(202 184 145 / 12%);
   --xhl-rule-ink: rgb(214 204 188 / 18%);
   --xhl-line-strong: rgb(214 204 188 / 30%);
   --xhl-div-line: rgb(214 202 182 / 30%);
   --xhl-div-dot: rgb(218 196 162 / 58%);
-  --xhl-orn-hi: rgb(184 155 214 / 62%);
+  --xhl-orn-hi: rgb(206 196 236 / 56%);
   --xhl-orn-corner: rgb(214 202 182 / 40%);
   --xhl-row-alt: rgb(214 204 188 / 2.6%);
-  --xhl-c: rgb(239 218 178 / 6.5%);
+  --xhl-c: rgb(202 184 145 / 6.5%);
   --xhl-f: rgb(228 210 178 / 8.5%);
   --xhl-fp: rgb(238 202 142 / 15.5%);
   --xhl-s1: #b9afa0;
@@ -956,45 +957,46 @@ var style_default = `@font-face {
   --xhl-mix1: 84%;
   --xhl-mix2: 71%;
   --xhl-fade: .84;
-  --xhl-nb-c: .096;
-  --xhl-nb-h: 77deg;
+  --xhl-nb-c: .068;
+  --xhl-nb-h: 146deg;
 }
 [data-xhl-theme="light"] {
   --xhl-base: #1e222a;
   --xhl-surface: #f7f8fa;
   --xhl-bg: #f6f2e9;
   --xhl-warm: #292925;
-  --xhl-b: #42658e;
-  --xhl-n: #815817;
-  --xhl-t: #694e79;
-  --xhl-q: #2f635d;
-  --xhl-l: #1e446d;
-  --xhl-g: #5d3a04;
-  --xhl-a: #7c3a2d;
-  --xhl-h1: #2b496e;
-  --xhl-h2: #285a5b;
-  --xhl-h4: #2f3540;
-  --xhl-strong-ink: #52357c;
-  --xhl-em-ink: #7a3650;
-  --xhl-quote-ink: #434d5c;
-  --xhl-quote-fill: rgb(66 101 142 / 6%);
-  --xhl-marker-ink: #7a5826;
+  --xhl-b: #735e33;
+  --xhl-n: #406542;
+  --xhl-t: #5d527b;
+  --xhl-q: #35625f;
+  --xhl-l: #1e485c;
+  --xhl-g: #264d2a;
+  --xhl-a: #6b4731;
+  --xhl-h1: #4b4067;
+  --xhl-h2: #1a5b5b;
+  --xhl-h3: #584d75;
+  --xhl-h4: #0c4f4e;
+  --xhl-strong-ink: #6c5436;
+  --xhl-em-ink: #5a513a;
+  --xhl-quote-ink: #3f5251;
+  --xhl-quote-fill: rgb(26 91 91 / 5.5%);
+  --xhl-marker-ink: #376666;
   --xhl-caption-ink: #5d6470;
-  --xhl-link-ink: #2c5885;
-  --xhl-code-ink: #5c4522;
-  --xhl-code-fill: rgb(42 38 30 / 5%);
+  --xhl-link-ink: #385777;
+  --xhl-code-ink: #2a4f68;
+  --xhl-code-fill: rgb(42 79 104 / 6.5%);
   --xhl-del-ink: #6e737d;
   --xhl-del-line: rgb(60 64 72 / 42%);
-  --xhl-mark-ink: #4a3106;
-  --xhl-mark-fill: rgb(196 144 46 / 18%);
+  --xhl-mark-ink: #463612;
+  --xhl-mark-fill: rgb(166 138 78 / 12%);
   --xhl-rule-ink: rgb(30 34 42 / 16%);
   --xhl-line-strong: rgb(30 34 42 / 28%);
   --xhl-div-line: rgb(64 56 44 / 26%);
   --xhl-div-dot: rgb(120 92 48 / 54%);
-  --xhl-orn-hi: rgb(111 76 145 / 56%);
+  --xhl-orn-hi: rgb(75 64 103 / 52%);
   --xhl-orn-corner: rgb(64 56 44 / 36%);
   --xhl-row-alt: rgb(42 38 30 / 2.5%);
-  --xhl-c: rgb(139 98 43 / 7%);
+  --xhl-c: rgb(115 94 51 / 6.5%);
   --xhl-f: rgb(136 98 42 / 7.5%);
   --xhl-fp: rgb(168 112 32 / 14%);
   --xhl-s1: #40444d;
@@ -1004,8 +1006,8 @@ var style_default = `@font-face {
   --xhl-mix1: 80%;
   --xhl-mix2: 68%;
   --xhl-fade: .88;
-  --xhl-nb-c: .098;
-  --xhl-nb-h: 74deg;
+  --xhl-nb-c: .072;
+  --xhl-nb-h: 146deg;
 }
 [data-xhl-theme="dark"][data-xhl-paper] { --xhl-s1: #c7c1b5; --xhl-s2: #aea89d; }
 [data-xhl-theme="light"][data-xhl-paper] { --xhl-s1: #494943; --xhl-s2: #65645f; --xhl-d2: .232; }
@@ -1162,7 +1164,7 @@ var style_default = `@font-face {
   color: var(--xhl-heading-2,var(--xhl-heading,var(--xhl-h2)));
 }
 [data-xhl-structure="on"] :where(h3):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {
-  color: var(--xhl-heading,var(--xhl-t));
+  color: var(--xhl-heading-3,var(--xhl-heading,var(--xhl-h3)));
 }
 [data-xhl-structure="on"] :where(h4,h5,h6):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {
   color: var(--xhl-heading-4,var(--xhl-heading,var(--xhl-h4)));
@@ -1174,11 +1176,11 @@ var style_default = `@font-face {
   color: var(--xhl-emphasis,var(--xhl-em-ink));
 }
 :where([data-xhl-structure="on"] blockquote:not(a *,button *,pre *,code *,[data-xhl-ignore] *)) {
-  border-inline-start: 2px solid var(--xhl-border,var(--xhl-b));
+  border-inline-start: 2px solid var(--xhl-border,var(--xhl-marker-ink));
   border-radius: 0;
 }
 [data-xhl-structure="on"] :where(blockquote):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {
-  border-inline-start-color: var(--xhl-border,var(--xhl-b));
+  border-inline-start-color: var(--xhl-border,var(--xhl-marker-ink));
   color: var(--xhl-blockquote,var(--xhl-quote-ink));
   background-color: var(--xhl-quote-bg,var(--xhl-quote-fill));
 }
@@ -2610,6 +2612,11 @@ var clamp = (value, min, max, name) => {
   if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError("Invalid " + name);
   return Math.min(max, Math.max(min, value));
 };
+var normalizeHueShift = (value) => {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError("Invalid hueShift");
+  const mod = (value % 1 + 1) % 1;
+  return mod === 1 ? 0 : mod;
+};
 function resolveBleed(input, previous) {
   const base2 = previous || defaultBleed;
   if (input === void 0) return { ...base2 };
@@ -2649,6 +2656,10 @@ function resolveOptions(options = {}, previous) {
   if (!voices.has(voice)) throw new TypeError("Unknown typography voice");
   const next = { ...previous, ...previous && !options.preset ? {} : presets[rules], ...options, preset: rules, scale, voice };
   next.numberBleed = resolveBleed(options.numberBleed, previous?.numberBleed);
+  next.hueShift = options.hueShift !== void 0 ? normalizeHueShift(options.hueShift) : previous?.hueShift ?? 0;
+  if (options.hueMirror !== void 0 && typeof options.hueMirror !== "boolean") throw new TypeError("Invalid hueMirror");
+  next.hueMirror = options.hueMirror !== void 0 ? options.hueMirror : previous?.hueMirror ?? false;
+  next.chromaScale = options.chromaScale !== void 0 ? clamp(options.chromaScale, 0, 1.5, "chromaScale") : previous?.chromaScale ?? 1;
   const comfort = options.comfort;
   if (typeof comfort === "string" && !Object.hasOwn(comfortPresets, comfort)) throw new TypeError("Unknown comfort preset");
   next.comfort = typeof comfort === "string" ? { ...comfortPresets[comfort] } : { ...minimal, ...previous?.comfort, ...comfort };
@@ -2661,6 +2672,174 @@ function resolveOptions(options = {}, previous) {
     }
   }
   return next;
+}
+
+// src/palette.js
+var HUE_MIRROR_AXIS = 152;
+var BASE_OKLCH = {
+  dark: {
+    bg: [0.247, 3e-3, 86],
+    warm: [0.902, 0.017, 86],
+    n: [0.818, 0.062, 146],
+    g: [0.868, 0.07, 146],
+    b: [0.788, 0.056, 86],
+    l: [0.874, 0.048, 232],
+    a: [0.842, 0.052, 52],
+    q: [0.824, 0.042, 190],
+    t: [0.814, 0.056, 296],
+    h1: [0.842, 0.056, 296],
+    h2: [0.832, 0.056, 194],
+    h3: [0.822, 0.056, 296],
+    h4: [0.836, 0.056, 194],
+    strong: [0.778, 0.044, 74],
+    em: [0.808, 0.03, 92],
+    quote: [0.832, 0.018, 194],
+    marker: [0.79, 0.044, 194],
+    link: [0.798, 0.056, 250],
+    code: [0.836, 0.05, 240],
+    mark: [0.88, 0.054, 86]
+  },
+  light: {
+    bg: [0.962, 0.013, 90],
+    warm: [0.279, 8e-3, 92],
+    n: [0.468, 0.07, 146],
+    g: [0.382, 0.074, 146],
+    b: [0.494, 0.066, 84],
+    l: [0.382, 0.058, 232],
+    a: [0.434, 0.06, 52],
+    q: [0.462, 0.05, 190],
+    t: [0.466, 0.066, 296],
+    h1: [0.4, 0.066, 296],
+    h2: [0.432, 0.064, 194],
+    h3: [0.448, 0.066, 296],
+    h4: [0.388, 0.062, 194],
+    strong: [0.462, 0.054, 72],
+    em: [0.438, 0.038, 90],
+    quote: [0.422, 0.024, 194],
+    marker: [0.478, 0.052, 194],
+    link: [0.448, 0.064, 250],
+    code: [0.412, 0.06, 240],
+    mark: [0.342, 0.056, 84]
+  }
+};
+var NB_BASE = {
+  dark: { h: 146, c: 0.068 },
+  light: { h: 146, c: 0.072 }
+};
+var PALETTE_VARS = Object.freeze([
+  "--xhl-bg",
+  "--xhl-warm",
+  "--xhl-n",
+  "--xhl-g",
+  "--xhl-nb-h",
+  "--xhl-nb-c",
+  "--xhl-b",
+  "--xhl-l",
+  "--xhl-a",
+  "--xhl-q",
+  "--xhl-t",
+  "--xhl-h1",
+  "--xhl-h2",
+  "--xhl-h3",
+  "--xhl-h4",
+  "--xhl-strong-ink",
+  "--xhl-em-ink",
+  "--xhl-quote-ink",
+  "--xhl-quote-fill",
+  "--xhl-marker-ink",
+  "--xhl-link-ink",
+  "--xhl-code-ink",
+  "--xhl-code-fill",
+  "--xhl-mark-ink",
+  "--xhl-mark-fill",
+  "--xhl-c",
+  "--xhl-orn-hi"
+]);
+var lin2s = (u) => u <= 31308e-7 ? 12.92 * u : 1.055 * Math.pow(Math.max(0, u), 1 / 2.4) - 0.055;
+function oklchToSrgb(L, C, hDeg) {
+  const h = hDeg * Math.PI / 180;
+  const a = C * Math.cos(h), b = C * Math.sin(h);
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+  const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+  const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const bl = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+  return {
+    ok: r >= 0 && r <= 1 && g >= 0 && g <= 1 && bl >= 0 && bl <= 1,
+    rgb: [lin2s(r) * 255, lin2s(g) * 255, lin2s(bl) * 255]
+  };
+}
+function fitRgb(L, C, hDeg) {
+  const clampedC = Math.max(0, C);
+  let res = oklchToSrgb(L, clampedC, hDeg);
+  if (!res.ok) {
+    let lo = 0, hi = clampedC;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (oklchToSrgb(L, mid, hDeg).ok) lo = mid;
+      else hi = mid;
+    }
+    res = oklchToSrgb(L, lo, hDeg);
+  }
+  return res.rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))));
+}
+var toHex = (rgb) => "#" + rgb.map((x) => x.toString(16).padStart(2, "0")).join("");
+var toRgba = (rgb, pct) => `rgb(${rgb[0]} ${rgb[1]} ${rgb[2]} / ${pct}%)`;
+function mapHue(hDeg, hueShift = 0, hueMirror = false) {
+  const delta = hueShift * 360;
+  const raw = hueMirror ? 2 * HUE_MIRROR_AXIS - hDeg + delta : hDeg + delta;
+  return (raw % 360 + 360) % 360;
+}
+function isIdentityTransform(options) {
+  return !options.hueMirror && options.hueShift === 0 && options.chromaScale === 1;
+}
+function transformPalette(theme = "dark", options = {}) {
+  if (theme !== "dark" && theme !== "light") throw new TypeError("Unknown palette theme");
+  if (!options || typeof options !== "object" || Array.isArray(options)) throw new TypeError("Invalid palette transform options");
+  const { hueShift = 0, hueMirror = false, chromaScale = 1 } = options;
+  if (typeof hueShift !== "number" || !Number.isFinite(hueShift)) throw new TypeError("Invalid hueShift");
+  if (typeof hueMirror !== "boolean") throw new TypeError("Invalid hueMirror");
+  if (typeof chromaScale !== "number" || !Number.isFinite(chromaScale)) throw new TypeError("Invalid chromaScale");
+  const scale = Math.min(1.5, Math.max(0, chromaScale));
+  const spec = BASE_OKLCH[theme];
+  const nb = NB_BASE[theme];
+  const c = {};
+  for (const [k, [L, C, h]] of Object.entries(spec)) {
+    const nc = k === "bg" || k === "warm" ? C : C * scale;
+    c[k] = fitRgb(L, nc, mapHue(h, hueShift, hueMirror));
+  }
+  const dark = theme === "dark";
+  return {
+    "--xhl-bg": toHex(c.bg),
+    "--xhl-warm": toHex(c.warm),
+    "--xhl-n": toHex(c.n),
+    "--xhl-g": toHex(c.g),
+    "--xhl-nb-h": `${mapHue(nb.h, hueShift, hueMirror).toFixed(1)}deg`,
+    "--xhl-nb-c": (nb.c * scale).toFixed(4),
+    "--xhl-b": toHex(c.b),
+    "--xhl-l": toHex(c.l),
+    "--xhl-a": toHex(c.a),
+    "--xhl-q": toHex(c.q),
+    "--xhl-t": toHex(c.t),
+    "--xhl-h1": toHex(c.h1),
+    "--xhl-h2": toHex(c.h2),
+    "--xhl-h3": toHex(c.h3),
+    "--xhl-h4": toHex(c.h4),
+    "--xhl-strong-ink": toHex(c.strong),
+    "--xhl-em-ink": toHex(c.em),
+    "--xhl-quote-ink": toHex(c.quote),
+    "--xhl-quote-fill": toRgba(c.h2, 5.5),
+    "--xhl-marker-ink": toHex(c.marker),
+    "--xhl-link-ink": toHex(c.link),
+    "--xhl-code-ink": toHex(c.code),
+    "--xhl-code-fill": toRgba(c.code, dark ? 7.5 : 6.5),
+    "--xhl-mark-ink": toHex(c.mark),
+    "--xhl-mark-fill": toRgba(c.b, 12),
+    "--xhl-c": toRgba(c.b, 6.5),
+    "--xhl-orn-hi": toRgba(c.h1, dark ? 56 : 52)
+  };
 }
 
 // src/index.js
@@ -2763,6 +2942,7 @@ var Controller = class {
     this.root = root;
     this.hadStyle = root.hasAttribute("style");
     this.tile = root.style.getPropertyValue("--xhl-tile");
+    this.savedVars = /* @__PURE__ */ new Map();
     this.doc = root.ownerDocument;
     this.view = this.doc.defaultView;
     this.options = resolveOptions(options);
@@ -2807,6 +2987,29 @@ var Controller = class {
   theme() {
     const mode = this.options.theme;
     this.root.dataset.xhlTheme = !mode || mode === "auto" ? this.system.matches ? "dark" : "light" : mode;
+    this.applyPalette();
+  }
+  applyPalette() {
+    const { root, options, savedVars } = this;
+    if (isIdentityTransform(options)) {
+      this.resetPalette();
+      return;
+    }
+    const mode = root.dataset.xhlTheme === "light" ? "light" : "dark";
+    const vars = transformPalette(mode, options);
+    for (const [key, val] of Object.entries(vars)) {
+      if (!savedVars.has(key)) savedVars.set(key, root.style.getPropertyValue(key));
+      root.style.setProperty(key, val);
+    }
+  }
+  resetPalette() {
+    if (!this.savedVars.size) return;
+    for (const [key, prev] of this.savedVars) {
+      if (prev) this.root.style.setProperty(key, prev);
+      else this.root.style.removeProperty(key);
+    }
+    this.savedVars.clear();
+    if (!this.hadStyle && this.root.getAttribute("style") === "") this.root.removeAttribute("style");
   }
   apply() {
     const { root, options } = this;
@@ -3004,6 +3207,7 @@ var Controller = class {
     for (const fig of this.figures) fig.removeAttribute("data-xhl-align");
     this.figures.clear();
     for (const name of ["theme", "guard", "rhythm", "structure", "scale", "voice", "hierarchy", "dividers", "paper", "grain", "flow", "lamp", "lit", "pinned", "latin", "align"]) this.root.removeAttribute("data-xhl-" + name);
+    this.resetPalette();
     this.resetTile();
     owners.delete(this.root);
   }
@@ -3053,5 +3257,6 @@ export {
   mount,
   presets,
   resolveOptions,
-  sentences
+  sentences,
+  transformPalette
 };

@@ -168,6 +168,9 @@ export interface FanframePrefs {
   xhighlightNumberBleed: boolean;
   xhighlightNumberBleedRadius: number;
   xhighlightNumberBleedStrength: number;
+  xhighlightChromaScale: number;
+  xhighlightHueShift: number;
+  xhighlightHueMirror: boolean;
   xhighlightBlockHierarchy: boolean;
   xhighlightDividers: boolean;
   xhighlightScale: FanframeXHighlightScale;
@@ -220,6 +223,9 @@ const DEFAULT_PREFS: FanframePrefs = {
   xhighlightNumberBleed: true,
   xhighlightNumberBleedRadius: 1.25,
   xhighlightNumberBleedStrength: 1,
+  xhighlightChromaScale: 1,
+  xhighlightHueShift: 0,
+  xhighlightHueMirror: false,
   xhighlightBlockHierarchy: true,
   xhighlightDividers: true,
   xhighlightScale: "balanced",
@@ -382,6 +388,7 @@ interface FanframeWebSingleton {
   reapply: () => void;
   syncHost: () => void;
   syncMode?: (darkHint?: boolean) => void;
+  syncPalette?: () => void;
   teardown: () => void;
 }
 
@@ -528,8 +535,14 @@ const PROSE_BUDGET = 16000;
 let activePrefs: FanframePrefs = { ...DEFAULT_PREFS };
 let activeTeardown: (() => void) | null = null;
 let activeSyncMode: ((darkHint?: boolean) => void) | null = null;
+let activeSyncPalette: (() => void) | null = null;
 let lastReportedThemeDark: boolean | null = null;
 const prefListeners = new Set<() => void>();
+
+function normalizeHueShiftRatio(value: number): number {
+  const mod = ((value % 1) + 1) % 1;
+  return mod === 1 ? 0 : mod;
+}
 
 export function readFanframePrefs(): FanframePrefs {
   if (Platform.OS !== "web") return { ...DEFAULT_PREFS };
@@ -577,6 +590,20 @@ export function readFanframePrefs(): FanframePrefs {
         Number.isFinite(parsed.xhighlightNumberBleedStrength)
           ? Math.min(1.5, Math.max(0, parsed.xhighlightNumberBleedStrength))
           : DEFAULT_PREFS.xhighlightNumberBleedStrength,
+      xhighlightChromaScale:
+        typeof parsed.xhighlightChromaScale === "number" &&
+        Number.isFinite(parsed.xhighlightChromaScale)
+          ? Math.min(1.5, Math.max(0, parsed.xhighlightChromaScale))
+          : DEFAULT_PREFS.xhighlightChromaScale,
+      xhighlightHueShift:
+        typeof parsed.xhighlightHueShift === "number" &&
+        Number.isFinite(parsed.xhighlightHueShift)
+          ? normalizeHueShiftRatio(parsed.xhighlightHueShift)
+          : DEFAULT_PREFS.xhighlightHueShift,
+      xhighlightHueMirror:
+        typeof parsed.xhighlightHueMirror === "boolean"
+          ? parsed.xhighlightHueMirror
+          : DEFAULT_PREFS.xhighlightHueMirror,
       xhighlightBlockHierarchy:
         typeof parsed.xhighlightBlockHierarchy === "boolean"
           ? parsed.xhighlightBlockHierarchy
@@ -629,16 +656,38 @@ export function readFanframePrefs(): FanframePrefs {
   }
 }
 
+const PALETTE_ONLY_PREF_KEYS: ReadonlySet<string> = new Set([
+  "xhighlightChromaScale",
+  "xhighlightHueShift",
+  "xhighlightHueMirror",
+]);
+
 export function updateFanframePrefs(patch: Partial<FanframePrefs>): FanframePrefs {
   // Different hosts may load separate copies of the client bundle in the same window.
-  activePrefs = { ...readFanframePrefs(), ...patch };
+  const normalizedPatch: Partial<FanframePrefs> = { ...patch };
+  if (typeof normalizedPatch.xhighlightChromaScale === "number" && Number.isFinite(normalizedPatch.xhighlightChromaScale)) {
+    normalizedPatch.xhighlightChromaScale = Math.min(1.5, Math.max(0, normalizedPatch.xhighlightChromaScale));
+  }
+  if (typeof normalizedPatch.xhighlightHueShift === "number" && Number.isFinite(normalizedPatch.xhighlightHueShift)) {
+    normalizedPatch.xhighlightHueShift = normalizeHueShiftRatio(normalizedPatch.xhighlightHueShift);
+  }
+  activePrefs = { ...readFanframePrefs(), ...normalizedPatch };
   if (Platform.OS === "web") {
     try {
       window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(activePrefs));
     } catch {
       // Ignore storage quota or private-mode failures.
     }
-    window.__paseoFanframeWeb?.reapply();
+    const patchKeys = Object.keys(normalizedPatch);
+    const paletteOnly =
+      patchKeys.length > 0 &&
+      patchKeys.every((k) => PALETTE_ONLY_PREF_KEYS.has(k)) &&
+      typeof window.__paseoFanframeWeb?.syncPalette === "function";
+    if (paletteOnly) {
+      window.__paseoFanframeWeb?.syncPalette?.();
+    } else {
+      window.__paseoFanframeWeb?.reapply();
+    }
   }
   for (const listener of prefListeners) listener();
   return activePrefs;
@@ -1064,6 +1113,52 @@ html[${MODE_ATTR}] [data-testid^="sidebar-project-row-"] {
 html[${MODE_ATTR}] [data-ff-project-title="true"] {
   color: var(--ff-project-color) !important;
 }
+/* FanFrame: Sharp 0px range sliders inside FanFrame settings (zero focus outline) */
+html[${MODE_ATTR}] input[type="range"][data-ff-range="true"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]:focus,
+html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 0;
+  background: var(--ff-prose-line-strong, rgba(214, 204, 188, 0.28));
+}
+html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  border-radius: 0;
+  border: 1px solid var(--ff-accent, #916db0);
+  background: var(--ff-accent, #916db0);
+}
+html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]::-moz-range-track {
+  height: 2px;
+  border-radius: 0;
+  background: var(--ff-prose-line-strong, rgba(214, 204, 188, 0.28));
+}
+html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  border: 1px solid var(--ff-accent, #916db0);
+  background: var(--ff-accent, #916db0);
+}
 `);
 
   if (prefs.sharpCorners) {
@@ -1275,7 +1370,7 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
       ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
     const xhlLinkedSingleMedia = "p:has(> span:only-child > a:only-child > img:only-child)";
     parts.push(`
-/* Bridge xHighLight v2.4 unified sans + Kaiti quote accent, zero tracking, script-aware leading, NightGarden diamond rule motifs (left rail limited to blockquotes), constant-lightness OKLCH numberBleed halo, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
+/* Bridge xHighLight v2.4 Scheme E semantic palette, live OKLCH hue/chroma transform (zero rescan), unified sans + Kaiti quote accent, zero tracking, script-aware leading, NightGarden diamond rule motifs (left rail limited to blockquotes), constant-lightness OKLCH numberBleed halo, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
 html[${PROSE_MODE_ATTR}],
 ${xhlRoot} {
   --xhl-ink: var(--ff-prose-ink);
@@ -1284,7 +1379,6 @@ ${xhlRoot} {
   --xhl-dim: var(--ff-tier-soft);
   --xhl-step-ink: var(--ff-tier-mid);
   --xhl-dim-ink: var(--ff-tier-soft);
-  ${prefs.markdownPalette ? "--xhl-quote-ink: var(--ff-md-quote);" : ""}
   --xhl-mid: var(--ff-tier-mid);
   --xhl-soft: var(--ff-tier-soft);
   --xhl-rule: var(--ff-prose-rule);
@@ -1292,10 +1386,30 @@ ${xhlRoot} {
   --xhl-caption: var(--ff-prose-muted);
   --xhl-div-line: color-mix(in srgb, var(--ff-prose-ink) 28%, transparent);
   --xhl-div-dot: color-mix(in srgb, var(--ff-prose-ink) 56%, transparent);
-  --xhl-orn-hi: ${prefs.markdownPalette ? "color-mix(in srgb, var(--ff-accent) 62%, transparent)" : "color-mix(in srgb, var(--ff-prose-ink) 54%, transparent)"};
   --xhl-orn-fill: var(--ff-prose-bg);
   --xhl-orn-corner: color-mix(in srgb, var(--ff-prose-ink) 38%, transparent);
   --xhl-row-alt: color-mix(in srgb, var(--ff-prose-ink) 2.6%, transparent);
+}
+html[${PROSE_MODE_ATTR}] ${xhlRoot} {
+  --ff-md-h1: var(--xhl-h1);
+  --ff-md-h1-border: var(--xhl-rule, var(--xhl-rule-ink));
+  --ff-md-h2: var(--xhl-h2);
+  --ff-md-h2-border: var(--xhl-rule, var(--xhl-rule-ink));
+  --ff-md-h3: var(--xhl-h3);
+  --ff-md-minor-heading: var(--xhl-h4);
+  --ff-md-bold: var(--xhl-strong-ink);
+  --ff-md-italic: var(--xhl-em-ink);
+  --ff-md-code: var(--xhl-code-ink);
+  --ff-md-code-bg: var(--xhl-code-fill);
+  --ff-md-code-border: color-mix(in srgb, var(--xhl-code-ink) 32%, transparent);
+  --ff-md-quote: var(--xhl-quote-ink);
+  --ff-md-quote-bg: var(--xhl-quote-fill);
+  --ff-md-mark: var(--xhl-mark-ink);
+  --ff-md-mark-bg: var(--xhl-mark-fill);
+  --ff-md-table-th: color-mix(in srgb, var(--xhl-h1) 9%, transparent);
+  --ff-md-ul-marker: var(--xhl-marker-ink);
+  --ff-md-ol-marker: var(--xhl-marker-ink);
+  --ff-ink-blue: var(--xhl-link-ink);
 }
 ::highlight(paseo-fanframe-cycle-mid) {
   color: var(--ff-tier-mid);
@@ -1458,7 +1572,9 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe} {
   padding: 0.82em 1.2em !important;
   border-inline-start-width: 2px !important;
   border-left-width: 2px !important;
-  ${prefs.markdownPalette ? "--xhl-border: var(--ff-accent);" : ""}
+  border-inline-start-color: var(--xhl-marker-ink) !important;
+  border-left-color: var(--xhl-marker-ink) !important;
+  --xhl-border: var(--xhl-marker-ink);
   border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy][data-xhl-voice="kaiti"] ${xhlScope} blockquote${xhlSafe} {
@@ -2659,6 +2775,9 @@ function mountChatReader(): () => void {
         radius: activePrefs.xhighlightNumberBleedRadius,
         strength: activePrefs.xhighlightNumberBleedStrength,
       },
+      chromaScale: activePrefs.xhighlightChromaScale,
+      hueShift: activePrefs.xhighlightHueShift,
+      hueMirror: activePrefs.xhighlightHueMirror,
       scale: activePrefs.xhighlightScale,
       voice: activePrefs.xhighlightVoice,
       structure: "off",
@@ -2680,6 +2799,16 @@ function mountChatReader(): () => void {
     scheduleCycle();
   };
   for (const scroll of document.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
+  const syncPalette = () => {
+    if (activeSyncPalette !== syncPalette) return;
+    const paletteOpts = {
+      chromaScale: activePrefs.xhighlightChromaScale,
+      hueShift: activePrefs.xhighlightHueShift,
+      hueMirror: activePrefs.xhighlightHueMirror,
+    };
+    for (const { reader } of readers.values()) reader.update(paletteOpts);
+  };
+  activeSyncPalette = syncPalette;
   const observer = new MutationObserver((changes) => {
     for (const scroll of Array.from(readers.keys())) {
       if (scroll.isConnected && scroll.matches(CHAT_SCROLL_SELECTOR)) continue;
@@ -2736,6 +2865,7 @@ function mountChatReader(): () => void {
     attributeFilter: [MODE_ATTR, PROSE_MODE_ATTR],
   });
   return () => {
+    if (activeSyncPalette === syncPalette) activeSyncPalette = null;
     if (cycleFrame) window.cancelAnimationFrame(cycleFrame);
     if (bleedFrame) window.cancelAnimationFrame(bleedFrame);
     observer.disconnect();
@@ -3174,7 +3304,7 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 17;
+const FANFRAME_WEB_SINGLETON_VERSION = 18;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();
@@ -3243,6 +3373,11 @@ function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSinglet
     },
     syncMode: (darkHint?: boolean) => {
       activeSyncMode?.(darkHint);
+    },
+    syncPalette: () => {
+      if (window.__paseoFanframeWeb !== singleton) return;
+      activePrefs = readFanframePrefs();
+      activeSyncPalette?.();
     },
     teardown: () => {
       routeObserver.disconnect();

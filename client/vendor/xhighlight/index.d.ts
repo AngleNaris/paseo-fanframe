@@ -39,7 +39,15 @@ export interface NumberBleed {
   right: number;
   strength: number;
 }
-export interface Options extends Partial<Rules> {
+export interface PaletteTransformOptions {
+  /** Proportional OKLCH hue shift ratio in [0, 1) (normalized mod 1; 0.5 = +180deg warm/cool swap, default 0). */
+  hueShift?: number;
+  /** Mirror all OKLCH hues across the 152deg warm-cool bisector axis (default false). */
+  hueMirror?: boolean;
+  /** Proportional chroma multiplier in [0, 1.5] keeping OKLCH lightness L constant (default 1). */
+  chromaScale?: number;
+}
+export interface Options extends Partial<Rules>, PaletteTransformOptions {
   titles?: boolean;
   quotes?: boolean;
   limits?: boolean;
@@ -90,7 +98,8 @@ export function mount(root:HTMLElement,options?:MountOptions): Controller;
 export function available(doc?:Document): boolean;
 export const presets: Readonly<Record<Preset,Readonly<Rules>>>;
 export const comfortPresets: Readonly<Record<ComfortPreset,Readonly<Comfort>>>;
-export function resolveOptions(options?:Options): Rules & {comfort:Comfort; numberBleed:NumberBleed; preset:Preset; scale:Scale; voice:Voice};
+export function resolveOptions(options?:Options): Rules & {comfort:Comfort; numberBleed:NumberBleed; hueShift:number; hueMirror:boolean; chromaScale:number; preset:Preset; scale:Scale; voice:Voice};
+export function transformPalette(theme?:"dark"|"light",options?:PaletteTransformOptions): Record<string,string>;
 export function cuts(text:string,continued?:boolean): number[];
 export function sentences(text:string): [start:number,end:number][];
 export function atTail(view:HTMLElement): boolean;
