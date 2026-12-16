@@ -165,6 +165,9 @@ export interface FanframePrefs {
   xhighlightTrial: boolean;
   xhighlightPreset: FanframeXHighlightPreset;
   xhighlightAnchors: boolean;
+  xhighlightNumberBleed: boolean;
+  xhighlightNumberBleedRadius: number;
+  xhighlightNumberBleedStrength: number;
   xhighlightBlockHierarchy: boolean;
   xhighlightDividers: boolean;
   xhighlightScale: FanframeXHighlightScale;
@@ -214,6 +217,9 @@ const DEFAULT_PREFS: FanframePrefs = {
   xhighlightTrial: false,
   xhighlightPreset: "hierarchy",
   xhighlightAnchors: true,
+  xhighlightNumberBleed: true,
+  xhighlightNumberBleedRadius: 1.25,
+  xhighlightNumberBleedStrength: 1,
   xhighlightBlockHierarchy: true,
   xhighlightDividers: true,
   xhighlightScale: "balanced",
@@ -319,8 +325,13 @@ interface DomIntersectionObserver {
   unobserve(target: DomElement): void;
   disconnect(): void;
 }
-interface DomStaticRange {}
-interface DomHighlight {
+interface DomStaticRange {
+  readonly startContainer: DomNode;
+  readonly startOffset: number;
+  readonly endContainer: DomNode;
+  readonly endOffset: number;
+}
+interface DomHighlight extends Iterable<DomStaticRange> {
   priority?: number;
   readonly size?: number;
   add(range: DomStaticRange): void;
@@ -552,6 +563,20 @@ export function readFanframePrefs(): FanframePrefs {
         typeof parsed.xhighlightAnchors === "boolean"
           ? parsed.xhighlightAnchors
           : DEFAULT_PREFS.xhighlightAnchors,
+      xhighlightNumberBleed:
+        typeof parsed.xhighlightNumberBleed === "boolean"
+          ? parsed.xhighlightNumberBleed
+          : DEFAULT_PREFS.xhighlightNumberBleed,
+      xhighlightNumberBleedRadius:
+        typeof parsed.xhighlightNumberBleedRadius === "number" &&
+        Number.isFinite(parsed.xhighlightNumberBleedRadius)
+          ? Math.min(4, Math.max(0, parsed.xhighlightNumberBleedRadius))
+          : DEFAULT_PREFS.xhighlightNumberBleedRadius,
+      xhighlightNumberBleedStrength:
+        typeof parsed.xhighlightNumberBleedStrength === "number" &&
+        Number.isFinite(parsed.xhighlightNumberBleedStrength)
+          ? Math.min(1.5, Math.max(0, parsed.xhighlightNumberBleedStrength))
+          : DEFAULT_PREFS.xhighlightNumberBleedStrength,
       xhighlightBlockHierarchy:
         typeof parsed.xhighlightBlockHierarchy === "boolean"
           ? parsed.xhighlightBlockHierarchy
@@ -1250,22 +1275,26 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
       ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
     const xhlLinkedSingleMedia = "p:has(> span:only-child > a:only-child > img:only-child)";
     parts.push(`
-/* Bridge xHighLight v2.4 unified sans + Kaiti quote accent, zero tracking, script-aware leading, solid 1px alignment-axis geometry with vertical indent guides, pure-color 1px paragraph dividers, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
+/* Bridge xHighLight v2.4 unified sans + Kaiti quote accent, zero tracking, script-aware leading, NightGarden diamond rule motifs (left rail limited to blockquotes), constant-lightness OKLCH numberBleed halo, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
 html[${PROSE_MODE_ATTR}],
 ${xhlRoot} {
   --xhl-ink: var(--ff-prose-ink);
   --xhl-surface: var(--ff-prose-bg);
   --xhl-step: var(--ff-tier-mid);
   --xhl-dim: var(--ff-tier-soft);
+  --xhl-step-ink: var(--ff-tier-mid);
+  --xhl-dim-ink: var(--ff-tier-soft);
+  ${prefs.markdownPalette ? "--xhl-quote-ink: var(--ff-md-quote);" : ""}
   --xhl-mid: var(--ff-tier-mid);
   --xhl-soft: var(--ff-tier-soft);
   --xhl-rule: var(--ff-prose-rule);
-  --xhl-line-strong: color-mix(in srgb, var(--ff-prose-ink) 27%, transparent);
+  --xhl-line-strong: color-mix(in srgb, var(--ff-prose-ink) 29%, transparent);
   --xhl-caption: var(--ff-prose-muted);
-  --xhl-div-line: color-mix(in srgb, var(--ff-prose-ink) 23%, transparent);
-  --xhl-div-dot: color-mix(in srgb, var(--ff-prose-ink) 52%, transparent);
-  --xhl-orn-line: color-mix(in srgb, var(--ff-prose-ink) 25%, transparent);
-  --xhl-orn-corner: color-mix(in srgb, var(--ff-prose-ink) 36%, transparent);
+  --xhl-div-line: color-mix(in srgb, var(--ff-prose-ink) 28%, transparent);
+  --xhl-div-dot: color-mix(in srgb, var(--ff-prose-ink) 56%, transparent);
+  --xhl-orn-hi: ${prefs.markdownPalette ? "color-mix(in srgb, var(--ff-accent) 62%, transparent)" : "color-mix(in srgb, var(--ff-prose-ink) 54%, transparent)"};
+  --xhl-orn-fill: var(--ff-prose-bg);
+  --xhl-orn-corner: color-mix(in srgb, var(--ff-prose-ink) 38%, transparent);
   --xhl-row-alt: color-mix(in srgb, var(--ff-prose-ink) 2.6%, transparent);
 }
 ::highlight(paseo-fanframe-cycle-mid) {
@@ -1274,9 +1303,25 @@ ${xhlRoot} {
 ::highlight(paseo-fanframe-cycle-soft) {
   color: var(--ff-tier-soft);
 }
+::highlight(paseo-fanframe-nb-s1) { color: var(--xhl-nb-s1); }
+::highlight(paseo-fanframe-nb-s2) { color: var(--xhl-nb-s2); }
+::highlight(paseo-fanframe-nb-s3) { color: var(--xhl-nb-s3); }
+::highlight(paseo-fanframe-nb-s4) { color: var(--xhl-nb-s4); }
+::highlight(paseo-fanframe-nb-d1) { color: var(--xhl-nb-d1); }
+::highlight(paseo-fanframe-nb-d2) { color: var(--xhl-nb-d2); }
+::highlight(paseo-fanframe-nb-d3) { color: var(--xhl-nb-d3); }
+::highlight(paseo-fanframe-nb-d4) { color: var(--xhl-nb-d4); }
 @media print, (forced-colors: active) {
   ::highlight(paseo-fanframe-cycle-mid),
-  ::highlight(paseo-fanframe-cycle-soft) {
+  ::highlight(paseo-fanframe-cycle-soft),
+  ::highlight(paseo-fanframe-nb-s1),
+  ::highlight(paseo-fanframe-nb-s2),
+  ::highlight(paseo-fanframe-nb-s3),
+  ::highlight(paseo-fanframe-nb-s4),
+  ::highlight(paseo-fanframe-nb-d1),
+  ::highlight(paseo-fanframe-nb-d2),
+  ::highlight(paseo-fanframe-nb-d3),
+  ::highlight(paseo-fanframe-nb-d4) {
     color: CanvasText;
   }
   ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} [data-paseo-markdown-tag="pre"]::after {
@@ -1303,7 +1348,7 @@ ${xhlReply} p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:has(> sp
   margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) !important;
 }
 ${xhlRoot}[data-xhl-dividers] ${xhlScope} p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):not(:empty):has(+ p[data-xhl-block]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):not(:empty):not(:where(blockquote *, li *, td *, th *, dd *, [data-xhl-ignore], [data-xhl-ignore] *))) {
-  margin-bottom: var(--xhl-divider-gap, calc(var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) * 0.64)) !important;
+  margin-bottom: var(--xhl-divider-gap, calc(var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) * 0.62)) !important;
 }
 ${xhlRoot}[data-xhl-dividers] ${xhlScope} ${xhlLinkedSingleMedia}[data-xhl-block]::before,
 ${xhlRoot}[data-xhl-dividers] ${xhlScope} ${xhlLinkedSingleMedia}[data-xhl-block] + p[data-xhl-block]::before {
@@ -1335,24 +1380,26 @@ ${xhlRoot}[data-xhl-voice="kaiti"] ${xhlScope} :is(q, figcaption)${xhlSafe} {
   font-family: var(--xhl-quote-font) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h1${xhlSafe} {
+  position: relative !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 1.46) !important;
   font-weight: 650 !important;
   line-height: 1.35 !important;
   letter-spacing: normal;
   text-wrap: balance;
   margin-top: 0 !important;
-  margin-bottom: 1.05em !important;
-  padding-bottom: 0.42em !important;
+  margin-bottom: 1.15em !important;
+  padding-bottom: 0.48em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h2${xhlSafe} {
+  position: relative !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 1.2) !important;
   font-weight: 620 !important;
   line-height: 1.4 !important;
   letter-spacing: normal;
   text-wrap: balance;
   margin-top: var(--xhl-section-gap, 2.2em) !important;
-  margin-bottom: 0.88em !important;
-  padding-bottom: 0.34em !important;
+  margin-bottom: 0.92em !important;
+  padding-bottom: 0.4em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h3${xhlSafe} {
   font-size: calc(var(--ff-xhl-base, 17px) * 1.07) !important;
@@ -1395,8 +1442,6 @@ ${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):not(:has
   box-sizing: border-box !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 1.035) !important;
   line-height: var(--xhl-lead-leading, 1.75) !important;
-  padding-inline-start: 0.95em !important;
-  border-inline-start: 1px solid var(--xhl-orn-line) !important;
 }
 ${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):is(h1 + p, [data-xhl-lead]):is([data-xhl-latin], :lang(en)) {
   line-height: var(--xhl-lead-leading, 1.5) !important;
@@ -1409,10 +1454,11 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe} {
   box-sizing: border-box !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 0.95) !important;
   line-height: 1.8 !important;
-  margin: 1.45em 0 !important;
-  padding: 0.78em 1.15em !important;
+  margin: 1.5em 0 !important;
+  padding: 0.82em 1.2em !important;
   border-inline-start-width: 2px !important;
   border-left-width: 2px !important;
+  ${prefs.markdownPalette ? "--xhl-border: var(--ff-accent);" : ""}
   border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy][data-xhl-voice="kaiti"] ${xhlScope} blockquote${xhlSafe} {
@@ -1511,8 +1557,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} figure:has(> :is(img, picture, video,
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(ul, ol)${xhlSafe} {
   box-sizing: border-box !important;
   margin-top: 0.5em !important;
-  padding-inline-start: 1.65em !important;
-  border-inline-start: 1px solid var(--xhl-orn-line) !important;
+  padding-inline-start: 1.3em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(ul, ol)${xhlSafe}:not(:last-child) {
   margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) !important;
@@ -1522,7 +1567,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul${xhlSafe} {
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ol${xhlSafe} {
   list-style-type: decimal !important;
-  padding-inline-start: 2.05em !important;
+  padding-inline-start: 1.45em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe}::before {
   background-color: ${prefs.markdownPalette ? "var(--ff-md-ul-marker)" : "var(--xhl-div-dot)"};
@@ -1537,7 +1582,6 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul ul ul > li:not(:where(:has(> input
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} li > :is(ul, ol)${xhlSafe} {
   margin-top: 0.48em !important;
   margin-bottom: 0.2em !important;
-  border-inline-start: 1px solid var(--xhl-orn-line) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li:has(> input[type="checkbox"]), li:has(> span > input[type="checkbox"]), li:has(> p > input[type="checkbox"]), li.task-list-item)${xhlSafe} {
   list-style: none !important;
@@ -1548,7 +1592,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li:has(> input[type="checkbox"]),
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li > input[type="checkbox"], li > span > input[type="checkbox"], li > p > input[type="checkbox"])${xhlSafe} {
   width: 0.94em !important;
   height: 0.94em !important;
-  margin: 0 0.48em 0 -1.18em !important;
+  margin: 0 0.36em 0 -1.3em !important;
   vertical-align: -0.11em !important;
   border-radius: 0 !important;
   accent-color: var(--xhl-bracket, var(--xhl-b)) !important;
@@ -1584,8 +1628,7 @@ ${xhlReply} dd[data-xhl-block][data-xhl-hierarchy] {
   box-sizing: border-box !important;
   line-height: var(--xhl-list-leading, var(--xhl-auto-list, 1.7)) !important;
   margin-inline-start: 0 !important;
-  padding-inline-start: 1.15em !important;
-  border-inline-start: 1px solid var(--xhl-orn-line) !important;
+  padding-inline-start: 1.3em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > div:has(> table),
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > div:has(> [data-paseo-markdown-tag="pre"]),
@@ -2295,6 +2338,31 @@ function mountChatReader(): () => void {
     cycleSoft.priority = -1;
     registry.set(CYCLE_SOFT_NAME, cycleSoft);
   }
+  const canBleedTone = canCycle && activePrefs.xhighlightNumberBleed;
+  const nbMidNames = [
+    "paseo-fanframe-nb-s1",
+    "paseo-fanframe-nb-s2",
+    "paseo-fanframe-nb-s3",
+    "paseo-fanframe-nb-s4",
+  ] as const;
+  const nbSoftNames = [
+    "paseo-fanframe-nb-d1",
+    "paseo-fanframe-nb-d2",
+    "paseo-fanframe-nb-d3",
+    "paseo-fanframe-nb-d4",
+  ] as const;
+  const nbMidHighlights = canBleedTone ? nbMidNames.map(() => new Highlight()) : [];
+  const nbSoftHighlights = canBleedTone && tierCount === 3 ? nbSoftNames.map(() => new Highlight()) : [];
+  if (registry) {
+    nbMidHighlights.forEach((h, idx) => {
+      h.priority = 2;
+      registry.set(nbMidNames[idx]!, h);
+    });
+    nbSoftHighlights.forEach((h, idx) => {
+      h.priority = 2;
+      registry.set(nbSoftNames[idx]!, h);
+    });
+  }
 
   type ParaCache = {
     raw: string;
@@ -2474,13 +2542,80 @@ function mountChatReader(): () => void {
     entry.activeParas = nextActive;
   };
 
+  const syncBleedToneOverlay = () => {
+    if (!canBleedTone || !registry) return;
+    for (const h of nbMidHighlights) h.clear?.();
+    for (const h of nbSoftHighlights) h.clear?.();
+    const cycleByNode = new Map<DomNode, Array<[number, number, 1 | 2]>>();
+    const addCycleSpans = (hl: DomHighlight | null, tier: 1 | 2) => {
+      if (!hl || !hl.size) return;
+      for (const r of hl) {
+        if (r.startContainer !== r.endContainer) continue;
+        let list = cycleByNode.get(r.startContainer);
+        if (!list) {
+          list = [];
+          cycleByNode.set(r.startContainer, list);
+        }
+        list.push([r.startOffset, r.endOffset, tier]);
+      }
+    };
+    addCycleSpans(cycleMid, 1);
+    addCycleSpans(cycleSoft, 2);
+    if (!cycleByNode.size) return;
+    for (const slot of ["b", "s", "d"] as const) {
+      for (let tier = 1; tier <= 4; tier++) {
+        const src = registry.get(`xhl-nb-${slot}${tier}`);
+        if (!src || !src.size) continue;
+        for (const r of src) {
+          if (r.startContainer !== r.endContainer) continue;
+          const spans = cycleByNode.get(r.startContainer);
+          if (!spans) continue;
+          for (const [cStart, cEnd, cTier] of spans) {
+            const lo = Math.max(r.startOffset, cStart);
+            const hi = Math.min(r.endOffset, cEnd);
+            if (lo >= hi) continue;
+            if (cTier === 1 && slot !== "s") {
+              nbMidHighlights[tier - 1]?.add(
+                new StaticRange({
+                  startContainer: r.startContainer as DomText,
+                  startOffset: lo,
+                  endContainer: r.endContainer as DomText,
+                  endOffset: hi,
+                }),
+              );
+            } else if (cTier === 2 && slot !== "d") {
+              nbSoftHighlights[tier - 1]?.add(
+                new StaticRange({
+                  startContainer: r.startContainer as DomText,
+                  startOffset: lo,
+                  endContainer: r.endContainer as DomText,
+                  endOffset: hi,
+                }),
+              );
+            }
+          }
+        }
+      }
+    }
+  };
+
   let cycleFrame = 0;
+  let bleedFrame = 0;
   const scheduleCycle = () => {
     if (!canCycle || cycleFrame) return;
     cycleFrame = window.requestAnimationFrame(() => {
       cycleFrame = 0;
       for (const [scroll, entry] of readers) {
         if (scroll.isConnected) syncCycleForScroll(scroll, entry);
+      }
+      if (canBleedTone) {
+        syncBleedToneOverlay();
+        if (!bleedFrame) {
+          bleedFrame = window.requestAnimationFrame(() => {
+            bleedFrame = 0;
+            syncBleedToneOverlay();
+          });
+        }
       }
     });
   };
@@ -2519,6 +2654,11 @@ function mountChatReader(): () => void {
       watchAttributes: ["data-paseo-markdown-tag", "data-paseo-markdown-ignore", "data-testid"],
       preset: activePrefs.xhighlightPreset,
       anchors: activePrefs.xhighlightAnchors,
+      numberBleed: {
+        enabled: activePrefs.xhighlightNumberBleed,
+        radius: activePrefs.xhighlightNumberBleedRadius,
+        strength: activePrefs.xhighlightNumberBleedStrength,
+      },
       scale: activePrefs.xhighlightScale,
       voice: activePrefs.xhighlightVoice,
       structure: "off",
@@ -2597,11 +2737,18 @@ function mountChatReader(): () => void {
   });
   return () => {
     if (cycleFrame) window.cancelAnimationFrame(cycleFrame);
+    if (bleedFrame) window.cancelAnimationFrame(bleedFrame);
     observer.disconnect();
     for (const scroll of Array.from(readers.keys())) detach(scroll);
     if (registry) {
       if (cycleMid && registry.get(CYCLE_MID_NAME) === cycleMid) registry.delete(CYCLE_MID_NAME);
       if (cycleSoft && registry.get(CYCLE_SOFT_NAME) === cycleSoft) registry.delete(CYCLE_SOFT_NAME);
+      nbMidHighlights.forEach((h, idx) => {
+        if (registry.get(nbMidNames[idx]!) === h) registry.delete(nbMidNames[idx]!);
+      });
+      nbSoftHighlights.forEach((h, idx) => {
+        if (registry.get(nbSoftNames[idx]!) === h) registry.delete(nbSoftNames[idx]!);
+      });
     }
   };
 }

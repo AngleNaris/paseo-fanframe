@@ -65,6 +65,9 @@ test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning an
       assert.equal(prefs.comfortBg, "auto");
       assert.equal(prefs.xhighlightPreset, "hierarchy");
       assert.equal(prefs.xhighlightAnchors, true);
+      assert.equal(prefs.xhighlightNumberBleed, true);
+      assert.equal(prefs.xhighlightNumberBleedRadius, 1.25);
+      assert.equal(prefs.xhighlightNumberBleedStrength, 1);
       assert.equal(prefs.xhighlightBlockHierarchy, true);
       assert.equal(prefs.xhighlightDividers, true);
       assert.equal(prefs.xhighlightScale, "balanced");
@@ -83,6 +86,9 @@ test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning an
             xhighlightScale: "giant",
             xhighlightVoice: "editorial",
             xhighlightAnchors: "no",
+            xhighlightNumberBleed: false,
+            xhighlightNumberBleedRadius: 9,
+            xhighlightNumberBleedStrength: -1,
             xhighlightBlockHierarchy: false,
             xhighlightDividers: false,
             xhighlightCues: false,
@@ -97,6 +103,9 @@ test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning an
     assert.equal(sanitized.xhighlightScale, "balanced");
     assert.equal(sanitized.xhighlightVoice, "kaiti");
     assert.equal(sanitized.xhighlightAnchors, true);
+    assert.equal(sanitized.xhighlightNumberBleed, false);
+    assert.equal(sanitized.xhighlightNumberBleedRadius, 4);
+    assert.equal(sanitized.xhighlightNumberBleedStrength, 0);
     assert.equal(sanitized.xhighlightBlockHierarchy, false);
     assert.equal(sanitized.xhighlightDividers, false);
     assert.equal(sanitized.xhighlightCues, false);

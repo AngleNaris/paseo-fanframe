@@ -10,16 +10,16 @@ export function installedRenderer() {
   const file = readdirSync(dir).find(name => /^index-.*\.js$/.test(name) && statSync(join(dir,name)).size>1e7);
   const source = readFileSync(join(dir,file),"utf8");
   // Module numbers are version-specific. Stop if the local app has changed.
-  const ids = new Set([29,46,47,96,97,98,99,100,115,116,320,321,437,438,2762,2763,2764,2766,2777,2778,2780,2781,2782,2783,2784]);
+  const ids = new Set([29,46,47,96,97,98,99,100,115,116,321,322,438,439,2307,2659,2660,2747,2756,2757,2758,2760,2771,2772,2774,2775,2776,2777,2778]);
   const modules = new Map();
   for (const row of source.split(/\n(?=__d\()/)) {
     const match = /\},(\d+),(?:\[[\d,]*\]|\{"0":.*\})\);$/.exec(row);
     if (!match) continue;
     const id = Number(match[1]);
-    if (ids.has(id) || (id >= 355 && id <= 427) || (id >= 2406 && id <= 2632)) modules.set(id,row);
+    if (ids.has(id) || (id >= 356 && id <= 428) || (id >= 2396 && id <= 2620)) modules.set(id,row);
   }
-  for (const [id,token] of [[2475,"MarkdownRenderer"],[2477,"EnrichedMarkdownText"],[2485,"WebAssembly"],
-    [2500,"createStreamingMarkdownSplitter"],[2762,"HighlightedCodeBlock"],[2780,"createAssistantSelectionClipboardContent"]]) {
+  for (const [id,token] of [[2465,"MarkdownRenderer"],[2467,"EnrichedMarkdownText"],[2475,"WebAssembly"],
+    [2490,"createStreamingMarkdownSplitter"],[2756,"HighlightedCodeBlock"],[2774,"createAssistantSelectionClipboardContent"]]) {
     assert.ok(modules.get(id)?.includes(token),"Unsupported installed client module "+id);
   }
   console.log("Installed renderer",file);
@@ -52,7 +52,8 @@ export async function mountRenderer(colors) {
       surface0:colors.background,surface1:colors.raised,surface2:colors.control,
       syntax,terminal:{selectionBackground:colors.sidebarSelected}},
     fontFamily:{ui:'"Microsoft YaHei UI","Microsoft YaHei",sans-serif',mono:'Consolas,monospace'},
-    fontSize:{content:17,base:15,code:15,sm:13},fontWeight:{normal:"400"}
+    fontSize:{content:17,base:15,code:15,sm:13},fontWeight:{normal:"400",medium:"500",semibold:"600"},
+    spacing:{0.5:2,1:4,2:8,3:12,4:16}
   };
   function primitive(tag) {
     return ({style,dataSet,children,...props}) => {
@@ -74,27 +75,32 @@ export async function mountRenderer(colors) {
   const wrap = Component => ({uniProps,...props}) => h(Component,{...uniProps?.(theme,{}),...props});
   const passthrough = ({children})=>children;
   for (const [id,value] of [
-    [161,{withUnistyles:wrap,StyleSheet:{create:factory=>typeof factory==="function"?factory(theme):factory}}],
-    [176,{}],[264,{}],[352,{isWeb:true}],[748,{View:primitive("div")}],[1052,{Text:primitive("span")}],
-    [1159,{useTranslation:()=>({t:key=>key})}],[1187,{useRevealsWithoutHover:()=>false}],
-    [1382,{density:{blockGap:14},resolveDensity:(_,value)=>value}],
-    [2191,{useStableEvent:fn=>fn}],[2633,{useAgentCommandHints:()=>null}],
-    [2635,{LinkMenu:passthrough,useLinkMenuLongPress:()=>({})}],[2637,{}],
-    [2389,{useAssistantFileLinkEnvironment:()=>({}),useAssistantFileLinkActions:()=>({})}],
-    [2698,{useForgeShorthand:()=>null}],[2650,{useOptionalToast:()=>null}],
-    [2713,{useMarkdownSource:markdown=>({markdown,linkSource:url=>url})}],
-    [2765,{BlockCopyButton:({visible})=>visible?h("button",{"data-paseo-markdown-ignore":"true"},"复制"):null}],
-    [2779,{WebBlockquote:({blockquoteProps,children})=>h("blockquote",blockquoteProps,children)}]
+    [162,{withUnistyles:wrap,StyleSheet:{create:factory=>typeof factory==="function"?factory(theme):factory}}],
+    [177,{}],[265,{}],[353,{isWeb:true}],[481,{}],[809,{getIsElectronRuntime:()=>false,useIsCompactFormFactor:()=>false}],
+    [882,{View:primitive("div")}],[1183,{Text:primitive("span")}],
+    [706,{useTranslation:()=>({t:key=>key})}],[1293,{Tooltip:passthrough}],[1294,{useRevealsWithoutHover:()=>false}],
+    [1459,{MARKDOWN_BLOCK_GAP:{compact:12,wide:14},density:{blockGap:14},resolveDensity:(_,value)=>value,useIsCompactFormFactor:()=>false}],
+    [1600,{openExternalUrl:()=>{}}],[1612,{VALID_EXTERNAL_PROTOCOL_PATTERN:/^https?:/i}],[1613,{PASEO_LINK_SCHEME:"paseo:"}],
+    [2251,{useStableEvent:fn=>fn}],[2380,{}],[2623,{markdownLinkSource:(_m,url)=>url,isRecognizedLink:()=>false}],
+    [2652,{pluginOverviewPolicy:null}],[2661,{useAgentCommandHints:()=>null}],
+    [2663,{LinkMenu:passthrough,useLinkMenuLongPress:()=>({})}],[2665,{}],
+    [2379,{useAssistantFileLinkEnvironment:()=>({}),useAssistantFileLinkActions:()=>({})}],
+    [2731,{useForgeShorthand:()=>null}],[2678,{useOptionalToast:()=>null}],
+    [2621,{retainEphemeralMarkdownOccurrence:()=>()=>{},useMarkdownSource:markdown=>({markdown,linkSource:url=>url})}],
+    [2746,{splitMermaidFences:text=>use(2747).splitMermaidFences(text),MermaidFence:()=>null}],
+    [2759,{BlockCopyButton:({visible})=>visible?h("button",{"data-paseo-markdown-ignore":"true"},"复制"):null}],
+    [2773,{WebBlockquote:({blockquoteProps,children})=>h("blockquote",blockquoteProps,children)}],
+    [2780,{AttachmentLightbox:()=>null}],[4500,{}]
   ]) cache.set(id,value);
-  const native = use(2778).WEB_RENDERERS;
-  cache.set(2778,{WEB_RENDERERS:{codeBlock:native.codeBlock,blockquote:native.blockquote}});
-  await use(2476).preloadMarkdownParser();
-  const renderer = use(2475).MarkdownRenderer;
+  const native = use(2772).WEB_RENDERERS;
+  cache.set(2772,{WEB_RENDERERS:{codeBlock:native.codeBlock,blockquote:native.blockquote}});
+  await use(2466).preloadMarkdownParser();
+  const renderer = use(2465).MarkdownRenderer;
   const root = use(96).createRoot(document.querySelector('[data-testid="assistant-message"]'),{
     onUncaughtError:e=>{ window.renderError=String(e); console.error(e.stack); }
   });
   window.renderMessage = (text,streaming=false) => use(99).flushSync(() =>
     root.render(h(renderer,{text,streaming,agentCommands:true})));
-  window.serializeSelection = () => use(2780).createAssistantSelectionClipboardContent(getSelection());
+  window.serializeSelection = () => use(2774).createAssistantSelectionClipboardContent(getSelection());
   window.disposeMessage = () => root.unmount();
 }

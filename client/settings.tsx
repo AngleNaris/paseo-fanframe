@@ -54,6 +54,28 @@ const XHIGHLIGHT_SCALE_OPTIONS: readonly { label: string; value: FanframeXHighli
   { label: "自动（随语种自适应 1.80 / 1.55）", value: "auto" },
 ];
 
+const XHIGHLIGHT_BLEED_RADIUS_OPTIONS: readonly { label: string; value: string }[] = [
+  { label: "0.25em（极窄）", value: "0.25" },
+  { label: "0.5em", value: "0.5" },
+  { label: "0.75em", value: "0.75" },
+  { label: "1em", value: "1" },
+  { label: "1.25em（默认）", value: "1.25" },
+  { label: "1.5em", value: "1.5" },
+  { label: "1.75em", value: "1.75" },
+  { label: "2em", value: "2" },
+  { label: "2.5em（宽晕）", value: "2.5" },
+];
+
+const XHIGHLIGHT_BLEED_STRENGTH_OPTIONS: readonly { label: string; value: string }[] = [
+  { label: "20%（微弱）", value: "0.2" },
+  { label: "40%", value: "0.4" },
+  { label: "60%", value: "0.6" },
+  { label: "80%", value: "0.8" },
+  { label: "100%（默认）", value: "1" },
+  { label: "120%", value: "1.2" },
+  { label: "150%（饱和上限）", value: "1.5" },
+];
+
 function isAbsoluteDirInput(value: string): boolean {
   const trimmed = value.trim();
   return /^\/.+/.test(trimmed) || /^[a-zA-Z]:[\\/]/.test(trimmed);
@@ -319,7 +341,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="试用 xHighLight（仅助手回复，关闭恢复经典染色）"
-            hint="启用连续句阶主从、朱墨领起、黑体打底与楷体引文点缀、统一 1px 纯色实线与全块左轴对齐（缩进块 1px 竖导轨）、纯实段间分段线及句级驻留提灯；开启后在下方展开微调项。"
+            hint="启用连续句阶主从、朱墨领起、等亮度 OKLCH 数字染色晕散、黑体打底与楷体引文点缀、夜庭菱钻纯实线条（仅引文保留左竖线）及句级驻留提灯；开启后在下方展开微调项。"
             value={prefs.xhighlightTrial}
             disabled={!isWeb || !prefs.proseLayering}
             onValueChange={(value) => {
@@ -366,8 +388,41 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
                 }}
               />
               <SettingsSwitch
+                label="数字染色晕散（等亮度 OKLCH）"
+                hint="数字高亮周围按距离柔和晕染邻字色相与彩度，同时锁死邻字原本亮度 L；自动跳过括注、书名、引语、领起、代码与链接。"
+                value={prefs.xhighlightNumberBleed}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightNumberBleed: value }));
+                }}
+              />
+              <SettingsSelect
+                label="数字晕散半径"
+                value={String(prefs.xhighlightNumberBleedRadius)}
+                options={XHIGHLIGHT_BLEED_RADIUS_OPTIONS}
+                disabled={!isWeb || !prefs.proseLayering || !prefs.xhighlightNumberBleed}
+                onValueChange={(value) => {
+                  const parsed = Number(value);
+                  if (Number.isFinite(parsed)) {
+                    setPrefs(updateFanframePrefs({ xhighlightNumberBleedRadius: parsed }));
+                  }
+                }}
+              />
+              <SettingsSelect
+                label="数字晕散强度"
+                value={String(prefs.xhighlightNumberBleedStrength)}
+                options={XHIGHLIGHT_BLEED_STRENGTH_OPTIONS}
+                disabled={!isWeb || !prefs.proseLayering || !prefs.xhighlightNumberBleed}
+                onValueChange={(value) => {
+                  const parsed = Number(value);
+                  if (Number.isFinite(parsed)) {
+                    setPrefs(updateFanframePrefs({ xhighlightNumberBleedStrength: parsed }));
+                  }
+                }}
+              />
+              <SettingsSwitch
                 label="块级体裁层级"
-                hint="统一全块左轴与 1px 纯实线条：H2 空心菱钻、H3 短横、导语/列表/dd 1px 左轴竖导轨、引文 2px 左脊柱与右上角标、代码块 1px 框与右上角标、纯实空心菱钻 hr 及 1px 三线表格。"
+                hint="统一全块左轴与 1px 夜庭菱钻纯实纹样：H1/hr 双端空心菱钻、H2 底线起端空心菱钻、引文 2px 左脊柱与双端菱钻（其余块不加左竖线）、代码块 1px 框与右上角标及 1px 三线表。"
                 value={prefs.xhighlightBlockHierarchy}
                 disabled={!isWeb || !prefs.proseLayering}
                 onValueChange={(value) => {
@@ -376,7 +431,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
               />
               <SettingsSwitch
                 label="段间对齐渐隐细线"
-                hint="按段落对齐轴在相邻正文段间绘制零 DOM 纯色 1px 实线（左贴左、右贴右、居中对齐，零渐变、零伪造编号，图段上下自动收起），不进入复制选区。"
+                hint="按段落对齐轴在相邻正文段间绘制零 DOM 纯色 1px 菱钻纹样短线（左贴左、右贴右、居中双翼，图段上下自动收起），不进入复制选区。"
                 value={prefs.xhighlightDividers}
                 disabled={!isWeb || !prefs.proseLayering}
                 onValueChange={(value) => {

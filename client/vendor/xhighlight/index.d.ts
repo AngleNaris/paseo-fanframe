@@ -24,11 +24,27 @@ export interface Comfort {
   paper: boolean;
   grain: boolean;
 }
+export interface NumberBleedOptions {
+  enabled?: boolean;
+  /** Shared bleed radius in em on both sides of numbers (default 1.25). */
+  radius?: number;
+  left?: number;
+  right?: number;
+  /** Chromatic falloff strength multiplier in [0, 1.5] (default 1 = 100%). */
+  strength?: number;
+}
+export interface NumberBleed {
+  enabled: boolean;
+  left: number;
+  right: number;
+  strength: number;
+}
 export interface Options extends Partial<Rules> {
   titles?: boolean;
   quotes?: boolean;
   limits?: boolean;
   anchors?: boolean;
+  numberBleed?: boolean | NumberBleedOptions;
   scale?: Scale;
   voice?: Voice;
   preset?: Preset;
@@ -74,7 +90,7 @@ export function mount(root:HTMLElement,options?:MountOptions): Controller;
 export function available(doc?:Document): boolean;
 export const presets: Readonly<Record<Preset,Readonly<Rules>>>;
 export const comfortPresets: Readonly<Record<ComfortPreset,Readonly<Comfort>>>;
-export function resolveOptions(options?:Options): Rules & {comfort:Comfort; preset:Preset; scale:Scale; voice:Voice};
+export function resolveOptions(options?:Options): Rules & {comfort:Comfort; numberBleed:NumberBleed; preset:Preset; scale:Scale; voice:Voice};
 export function cuts(text:string,continued?:boolean): number[];
 export function sentences(text:string): [start:number,end:number][];
 export function atTail(view:HTMLElement): boolean;

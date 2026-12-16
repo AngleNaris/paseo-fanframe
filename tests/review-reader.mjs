@@ -155,6 +155,7 @@ async function scene(page,live,before,theme) {
       dividerHeight: dividerStyle ? dividerStyle.height : "",
       dividerBg: dividerStyle ? dividerStyle.backgroundImage : "",
       dividerBgColor: dividerStyle ? dividerStyle.backgroundColor : "",
+      dividerMask: dividerStyle ? (dividerStyle.maskImage || dividerStyle.webkitMaskImage || "") : "",
       dividerContent: dividerStyle ? dividerStyle.content : "",
       dividerMarginLeft: dividerStyle ? dividerStyle.marginLeft : "",
       dividerMarginRight: dividerStyle ? dividerStyle.marginRight : "",
@@ -175,6 +176,7 @@ async function scene(page,live,before,theme) {
     for(const name of ["anchor","step","title","quote","bracket","number","cue"]) {
       assert.ok(info.channels.includes("xhl-"+name),"missing xhl-"+name+" in "+JSON.stringify(info.channels));
     }
+    assert.ok(info.channels.some(n => n.startsWith("xhl-nb-")), "missing xhl-nb-* numberBleed channels in " + JSON.stringify(info.channels));
     assert.ok(info.channels.includes("paseo-fanframe-cycle-mid"), "missing cycle-mid in " + JSON.stringify(info.channels));
     assert.ok(info.channels.includes("paseo-fanframe-cycle-soft"), "missing cycle-soft in " + JSON.stringify(info.channels));
     assert.equal(info.typography.voice,"kaiti");
@@ -196,9 +198,10 @@ async function scene(page,live,before,theme) {
     if (!live) {
       assert.match(info.typography.bqFont,/Kaiti|KaiTi|STKaiti/i);
       assert.equal(info.typography.bqSize, info.typography.pSize);
-      assert.equal(info.typography.dividerHeight, "1px");
+      assert.equal(info.typography.dividerHeight, "9px");
       assert.equal(info.typography.dividerBg, "none");
       assert.notEqual(info.typography.dividerBgColor, "rgba(0, 0, 0, 0)");
+      assert.match(info.typography.dividerMask, /data:image\/svg\+xml/);
       assert.equal(info.typography.dividerContent, '""');
       assert.equal(info.typography.dividerMarginLeft, "0px");
       assert.ok(parseFloat(info.typography.dividerMarginRight) > 20, "Expected left-aligned divider to anchor flush left: "+info.typography.dividerMarginRight);
@@ -387,7 +390,9 @@ async function captureMarkdownMedia(page, theme) {
     const l1B = l1Li ? beforeOf(l1Li) : null;
     const l2B = l2Li ? beforeOf(l2Li) : null;
     const l3B = l3Li ? beforeOf(l3Li) : null;
+    const hrBefore = hr ? beforeOf(hr) : null;
     const hrAfter = hr ? afterOf(hr) : null;
+    const maskOf = cs => cs.maskImage || cs.webkitMaskImage || "";
     const gridImgs = [...(pGrid?.querySelectorAll("img") || [])];
     const zeroRadiusTargets = [
       pInline?.querySelector("img"),
@@ -416,9 +421,9 @@ async function captureMarkdownMedia(page, theme) {
     return {
       zeroRadius,
       inlineImgNotMedia: !pInline.hasAttribute("data-xhl-media") && getComputedStyle(pInline.querySelector("img")).display === "inline",
-      leftDivider: leftB.height === "1px" && leftB.backgroundImage === "none" && leftB.backgroundColor !== "rgba(0, 0, 0, 0)" && leftB.content === '""' && leftB.marginLeft === "0px" && parseFloat(leftB.marginRight) > 30,
-      centerDivider: pCenter2.dataset.xhlAlign === "center" && centerB.height === "1px" && centerB.backgroundImage === "none" && centerB.content === '""' && Math.abs(parseFloat(centerB.marginLeft) - parseFloat(centerB.marginRight)) < 1.5 && parseFloat(centerB.marginLeft) > 30,
-      rightDivider: pRight2.dataset.xhlAlign === "right" && rightB.height === "1px" && rightB.backgroundImage === "none" && rightB.content === '""' && rightB.marginRight === "0px" && parseFloat(rightB.marginLeft) > 30,
+      leftDivider: leftB.height === "9px" && leftB.backgroundImage === "none" && leftB.backgroundColor !== "rgba(0, 0, 0, 0)" && maskOf(leftB).includes("data:image/svg+xml") && leftB.content === '""' && leftB.marginLeft === "0px" && parseFloat(leftB.marginRight) > 30,
+      centerDivider: pCenter2.dataset.xhlAlign === "center" && centerB.height === "9px" && centerB.backgroundImage === "none" && maskOf(centerB).includes("data:image/svg+xml") && centerB.content === '""' && Math.abs(parseFloat(centerB.marginLeft) - parseFloat(centerB.marginRight)) < 1.5 && parseFloat(centerB.marginLeft) > 30,
+      rightDivider: pRight2.dataset.xhlAlign === "right" && rightB.height === "9px" && rightB.backgroundImage === "none" && maskOf(rightB).includes("data:image/svg+xml") && rightB.content === '""' && rightB.marginRight === "0px" && parseFloat(rightB.marginLeft) > 30,
       noDividerAfterFigure: beforeOf(pRight1).content === "none",
       singleImgBox: !!singleImg && parseFloat(getComputedStyle(singleImg).borderTopWidth) === 1 && singleImg.getBoundingClientRect().width < host.getBoundingClientRect().width - 100,
       noDividerAfterSingle: beforeOf(pAfterSingle).content === "none",
@@ -428,16 +433,17 @@ async function captureMarkdownMedia(page, theme) {
       noDividerGrid: beforeOf(pGrid).content === "none" && beforeOf(pAfterGrid).content === "none",
       figureNoIndent: getComputedStyle(fig).marginInlineStart === "0px" && /Kaiti|KaiTi|STKaiti/i.test(getComputedStyle(fig.querySelector("figcaption")).fontFamily) && beforeOf(fig.querySelector("figcaption")).content === "none",
       quote2px: parseFloat(getComputedStyle(bq).borderInlineStartWidth) === 2 && getComputedStyle(bq).backgroundImage === "none" &&
-        parseFloat(afterOf(bq).borderTopWidth) === 1 && parseFloat(afterOf(bq).borderRightWidth) === 1,
+        beforeOf(bq).transform !== "none" && parseFloat(beforeOf(bq).borderTopWidth) === 1 &&
+        afterOf(bq).transform !== "none" && parseFloat(afterOf(bq).borderTopWidth) === 1,
       nestedDiamonds: getComputedStyle(topUl).listStyleType === "none" &&
-        parseFloat(getComputedStyle(topUl).borderInlineStartWidth) === 1 &&
+        parseFloat(getComputedStyle(topUl).borderInlineStartWidth) === 0 &&
         getComputedStyle(subUl).listStyleType === "none" &&
-        parseFloat(getComputedStyle(subUl).borderInlineStartWidth) === 1 &&
+        parseFloat(getComputedStyle(subUl).borderInlineStartWidth) === 0 &&
         l1B?.transform !== "none" &&
         l2B?.transform !== "none" && parseFloat(l2B?.borderTopWidth || "0") === 1 &&
         l3B?.transform === "none" && parseFloat(l3B?.width || "0") >= 5.5 && parseFloat(l3B?.height || "0") === 1,
       orderedNative: !!fnOl && getComputedStyle(fnOl).listStyleType === "decimal" &&
-        parseFloat(getComputedStyle(fnOl).borderInlineStartWidth) === 1 &&
+        parseFloat(getComputedStyle(fnOl).borderInlineStartWidth) === 0 &&
         !!fnLi && beforeOf(fnLi).content === "none",
       taskHanging: getComputedStyle(taskLi).listStyleType === "none" && beforeOf(taskLi).display === "none" && parseFloat(getComputedStyle(taskInput).marginLeft) < -10,
       tableClean: getComputedStyle(table).borderCollapse === "collapse" &&
@@ -453,6 +459,7 @@ async function captureMarkdownMedia(page, theme) {
         !!trEven && getComputedStyle(trEven).backgroundColor !== "rgba(0, 0, 0, 0)",
       hrDiamond: parseFloat(getComputedStyle(hr).height) === 1 && parseFloat(getComputedStyle(hr).borderTopWidth) === 0 &&
         getComputedStyle(hr).backgroundImage === "none" && getComputedStyle(hr).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        !!hrBefore && hrBefore.transform !== "none" && parseFloat(hrBefore.borderTopWidth) === 1 &&
         !!hrAfter && hrAfter.transform !== "none" && parseFloat(hrAfter.borderTopWidth) === 1,
       preCorners: parseFloat(getComputedStyle(pre).borderTopWidth) === 1 &&
         parseFloat(getComputedStyle(pre).borderInlineStartWidth) === 1 &&
@@ -738,7 +745,7 @@ async function captureSettings(browser,settingsCode) {
         return mod.exports;
       };
       window.__hostReact = use(46);
-      window.__hostJsx = use(320);
+      window.__hostJsx = use(321);
       window.__hostCreateRoot = use(96).createRoot;
     });
     await page.addScriptTag({content:settingsCode});
@@ -772,6 +779,21 @@ async function captureSettings(browser,settingsCode) {
     assert.equal(await page.locator('select[aria-label="字体声部（全黑体打底）"]').inputValue(),"kaiti");
     assert.deepEqual(await page.locator('select[aria-label="字体声部（全黑体打底）"] option').evaluateAll(opts=>opts.map(o=>o.value)),["kaiti","sans","auto"]);
     assert.equal(await page.locator('select[aria-label="排版呼吸尺度"]').inputValue(),"balanced");
+    assert.equal(await page.locator('button[role="switch"][aria-label="数字染色晕散（等亮度 OKLCH）"]').getAttribute("aria-checked"),"true");
+    assert.equal(await page.locator('select[aria-label="数字晕散半径"]').inputValue(),"1.25");
+    assert.equal(await page.locator('select[aria-label="数字晕散强度"]').inputValue(),"1");
+    await page.locator('select[aria-label="数字晕散半径"]').selectOption("1.75");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightNumberBleedRadius),1.75);
+    await page.locator('select[aria-label="数字晕散强度"]').selectOption("0.8");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightNumberBleedStrength),0.8);
+    await page.locator('button[role="switch"][aria-label="数字染色晕散（等亮度 OKLCH）"]').click();
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightNumberBleed),false);
+    assert.equal(await page.locator('select[aria-label="数字晕散半径"]').isDisabled(),true);
+    assert.equal(await page.locator('select[aria-label="数字晕散强度"]').isDisabled(),true);
+    await page.locator('button[role="switch"][aria-label="数字染色晕散（等亮度 OKLCH）"]').click();
+    await page.locator('select[aria-label="数字晕散半径"]').selectOption("1.25");
+    await page.locator('select[aria-label="数字晕散强度"]').selectOption("1");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightNumberBleed),true);
     assert.equal(await page.locator('button[role="switch"][aria-label="段间对齐渐隐细线"]').getAttribute("aria-checked"),"true");
     await page.locator('button[role="switch"][aria-label="段间对齐渐隐细线"]').click();
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightDividers),false);
@@ -963,43 +985,43 @@ async function captureComfortBackgrounds(browser, afterBundle) {
 const longReplyMarkdown = [
   "# 长对话回复的阅读节奏与版面秩序重构方案",
   "在真实的多轮对话里，单次长回复动辄超过 1,200 字且混合了多段说明、小标题、嵌套清单、数据表与代码片段。如果不对连续段落建立清晰的空间留白与统一左起轴，整屏文字在背光下就会塌成一片均质的灰墙，扫读定位与回头核对的成本都会成倍上升。",
-  "我们先把问题拆回到最常见的日常场景：当你打开一条包含五六个自然段的分析回复时，人眼在连续扫过四五段缺乏节奏区分的文字后，很容易在笔画密度里打滑丢位。",
-  "很多人会误以为把段落硬拆成一行一句话或者堆满花哨标签就能缓解，但那样反而会切断完整论述的呼吸感，让长篇推理显得支离破碎。真正有效的做法是在不改动任何原文字符、不插入多余包装节点、也不引入伪造编号或文字的前提下，靠舒展的段间留白、统一线宽的纯色实线与严守同一左轴的垂直对准线，把密不透风的字墙收拾成有章法的阅读块。",
-  "核心原则：先把每句话的主干稳定在最清楚的一档，再让括号补充（例如「仅限只读窗口，不触发写锁」）与次要从句自然退后半步。首先，每个句号与分号落下后立刻重锚回正文主色，短句之间绝不来回闪烁；同时配合跨段落三阶循环亮度，让连片长文一眼拉开前后纵深。",
-  "其次，连续段落之间用舒展留白配一条跟随对齐轴的纯色 1px 实线拉开层次，不渐变也不抢戏；最后，标题、列表、引文与代码块严守同一条左起轴，故意缩进的块一律以左轴垂直导轨补齐对准。换言之，就算只花 5 秒钟纵向扫一眼，也能迅速抓住全文骨架。",
-  "## 连续长段与列表的左轴对准策略",
-  "观察真实对话里最容易显得松散失齐的两处结构，一处是三段以上无过渡的连续正文，另一处则是悬空缩进的列表与嵌套项。本轮把全篇所有体裁块对齐到同一条版心左轴，并让故意缩进的块用统一的 `1px` 纯实垂直导轨明确标出所对准的轴线：",
+  "我们先把问题拆回到最常见的日常场景：昨晚 23:40 起的 18 分钟窗口里，边缘节点把 P99 延迟从 48 ms 拉高到 310 ms，其中 64% 的超时集中在单次重试间隔不足 500 ms 的热路径上；把退避基准放宽到 1.5 s 后，错误率在 3 分钟内从 4.2% 回落到 0.08%。",
+  "很多人会误以为把段落硬拆成一行一句话或者堆满花哨标签就能缓解，但那样反而会切断完整论述的呼吸感。真正有效的做法是在不改动任何原文字符、不插入多余包装节点、也不引入伪造编号的前提下，靠舒展留白、纯色 1px 夜庭菱钻纹样线与等亮度 OKLCH 数字染色晕散，把密不透风的字墙收拾成有章法的阅读块。",
+  "核心原则：先把每句话的主干稳定在最清楚的一档，再让括号补充（例如「最多重试 3 次，不触发写锁」）与次要从句自然退后半步。首先，每个句号与分号落下后立刻重锚回正文主色，数字周边的 1.25em 邻字柔和承接暖琥珀色相而锁死原本亮度 L；同时配合跨段落三阶循环亮度，让连片长文一眼拉开前后纵深。",
+  "其次，连续段落之间用舒展留白配一条跟随对齐轴的纯色 1px 菱钻纹样短线拉开层次，不渐变也不抢戏；最后，仅引文块保留 2px 左脊柱与双端空心菱钻，其余标题、正文、列表与表格严守同一条左起轴。换言之，就算只花 5 秒钟纵向扫一眼，也能迅速抓住全文骨架与关键数字。",
+  "## 夜庭菱钻纹样与等亮度数字晕散策略",
+  "观察真实对话里最容易显得杂乱的两处细节，一处是到处乱竖的普通灰线，另一处则是纯硬切的数字色块与周边正文割裂。本轮把线条收拢到克制、统一且有辨识度的 1px 纯实体系，并正式集成零 DOM 等亮度数字染色晕散：",
   [
-    "- **留白梯度与纯实分段线**：拉开「句群内换气 → 段落间距 → 体裁块留白 → 章节大间距」四级节奏；相邻正文段间落一条跟随对齐轴的短纯色 `1px` 实线，零渐变、零伪造编号。",
-    "  - 左对齐默认锚定左起轴，居中文本自动居中对称，右对齐与 RTL 镜像靠右。",
-    "    - 嵌套子列表同样在父级文字起轴补一道 `1px` 竖导轨，层级对齐不发散。",
-    "- **全直角列表与原生有序号**：无序列表一级实心菱钻、二级 `1px` 空心菱钻、三级 `1px` 短实线，并在版心左轴以 `1px` 垂直导轨补齐缩进；有序列表保持原文本自带序号，不做补零改写。",
+    "- **夜庭菱钻纹样线**：H1 底线与水平线两端镶 `1px` 空心菱钻，H2 底线起端落一枚 `1px` 空心菱钻（标题文字对齐左轴不偏挪），相邻正文段间为跟随对齐轴的纯色 `1px` 菱钻纹样短线。",
+    "  - 左对齐默认菱钻锚定左起轴，居中文本菱钻居中对称，右对齐与 RTL 镜像靠右。",
+    "    - 无序列表一级实心菱钻直接贴齐左轴、二级空心菱钻、三级短实线，不多画多余左竖线。",
+    "- **等亮度 OKLCH 数字晕散**：屏幕每隔 20 秒刷新一次、可用率保持 99.95% 且等待 120 ms 时，数字两侧默认 1.25em 邻字按距离柔和过渡色相与彩度，但严格锁死各档原有亮度 L；自动跳过括注（最多 3 次）、书名《夜行》、引语“已到站”、领起路标、行内代码与链接。",
     "- [x] 已核验 `getSelection().toString()` 与原生复制逐码元一致，所有伪元素均为空内容纯几何绘制。",
-    "- [ ] 复核跨多轮对话切换与六套护眼底色下的纯实线条与左轴对齐。",
+    "- [ ] 复核跨多轮对话切换与六套护眼底色下的菱钻纹样与数字晕散一致性。",
   ].join("\n"),
-  "> 排版备忘：装饰的职责是建立阅读秩序而非抢戏。当你核对「峰值延迟 ≤ 45 ms」「连续 3 次探针失败」等硬指标时，清晰留白与一致左轴让你少漏一行；当你顺着语气沉浸通读时，它又安静退回版面边缘。",
+  "> 排版备忘：值班日志要求每隔 15 秒复核一次，超过 30 秒立即切备。当你核对「峰值延迟 ≤ 45 ms」「连续 3 次探针失败」等硬指标时，清晰留白、左轴秩序与柔和数字晕散让你少漏一行；当你沉浸通读时，它又安静退回版面边缘。",
   "## 接入步骤与最小配置示例",
   "### 挂载与运行时参数",
-  "保持原有挂载接口零破坏性变更，开启「试用 xHighLight」即可在宿主正文内直接获得篇章骨架、留白节奏、纯实分段线与左轴垂直对准导轨；如需古典批注质感，默认保留 `voice: \"kaiti\"`（仅点缀引文与图注，正文与标题始终黑体打底）。",
+  "保持原有挂载接口零破坏性变更，开启「试用 xHighLight」即可在宿主正文内直接获得夜庭菱钻纹样、等亮度数字晕散（默认开启、半径 1.25em、强度 100%）与留白节奏；如需古典批注质感，默认保留 `voice: \"kaiti\"`（仅点缀引文与图注，正文与标题始终黑体打底）。",
   [
     "1. 确定正文容器节点（避免包裹工具栏或输入框），按需通过 `exclude` 排除宿主挂件与富媒体卡片。",
-    "2. 挂载时选用 `preset: \"hierarchy\"` 与 `scale: \"balanced\"`（中文 1.80 行高、零额外字距，纯拉丁自动切 1.55）。",
+    "2. 挂载时选用 `preset: \"hierarchy\"`、`scale: \"balanced\"` 与默认 `numberBleed: { enabled: true, radius: 1.25, strength: 1 }`。",
     "3. 流式回复场景传入真实滚动容器 `scroller`，回看或拖选文字时自动暂停跟尾，回底后恢复。",
   ].join("\n"),
   "#### 推荐初始化代码",
-  "~~~ts\nimport { mount } from \"./vendor/xhighlight\";\n\nconst reader = mount(scrollContainer, {\n  preset: \"hierarchy\",\n  scale: \"balanced\",\n  voice: \"kaiti\",\n  comfort: { type: true, hierarchy: true, dividers: true, lamp: true, groups: false },\n});\n~~~",
+  "~~~ts\nimport { mount } from \"./vendor/xhighlight\";\n\nconst reader = mount(scrollContainer, {\n  preset: \"hierarchy\",\n  scale: \"balanced\",\n  voice: \"kaiti\",\n  numberBleed: { enabled: true, radius: 1.25, strength: 1 },\n  comfort: { type: true, hierarchy: true, dividers: true, lamp: true, groups: false },\n});\n~~~",
   "---",
   "## 关键指标与兼容性核对",
-  "下表汇总了本次视觉秩序升级后的核心约束核查结果，所有数值均按 `tabular-nums` 等宽对齐，表格线条统一 `1px` 纯实线：",
+  "下表汇总了本次视觉秩序与数字晕散升级后的核心约束核查结果，所有数值均按 `tabular-nums` 等宽对齐，表格线条统一 `1px` 纯实线：",
   [
     "| 核对维度 | 实现机制 | 边界保障 |",
     "| --- | --- | --- |",
-    "| 原文与复制 | 空内容纯几何 CSS 绘制 | 零 DOM 包装、零注入文字、逐码元一致 |",
-    "| 线条与左轴 | 统一 1px 纯实线 + 缩进导轨 | 零渐变、零伪编号、全块左缘同轴对齐 |",
+    "| 数字染色晕散 | 16 通道相对 OKLCH 锁 L | 默认 1.25em / 100%，绕开括注/书名/引语/代码/链接 |",
+    "| 线条与纹样 | 统一 1px 纯实色 + 夜庭菱钻 | 零渐变、零伪编号、仅引文带 2px 左竖线 |",
     "| 流式性能 | 增量扫描 + 视口裁剪 | 50,000 字 200 批维持 60 FPS |",
   ].join("\n"),
-  "总结来看，这次减法去掉了一切多余渐变与自动编号，只留下同一线宽的纯色实线、极简几何锚点、同一条版心左轴与舒展的分级留白，详见[阅读试点说明](https://example.org/reader-trial)。",
-  "即使整条 AI 回复里包含大段连续说明、嵌套列表、引文、代码与三线表，每一层信息也都能清爽立住，彻底摆脱「一大片乌泱泱」的拥挤感。",
+  "总结来看，这次升级把夜庭菱钻纹样线、左轴秩序与等亮度数字晕散收敛进同一套零 DOM 视觉语言，详见[阅读试点说明](https://example.org/reader-trial)。",
+  "即使整条 AI 回复里包含大段连续说明、密集性能数字、嵌套列表、引文、代码与三线表，每一层信息也都能清爽立住，彻底摆脱「一大片乌泱泱」的拥挤感。",
 ].join("\n\n");
 
 async function captureLongReplyCompare(browser, prevBundle, afterBundle) {
@@ -1036,6 +1058,13 @@ async function captureLongReplyCompare(browser, prevBundle, afterBundle) {
           const lefts = axisTargets.map(el => Math.round(el.getBoundingClientRect().left * 10) / 10);
           const axisSpread = lefts.length ? Math.max(...lefts) - Math.min(...lefts) : 999;
           const noGradientTargets = [h1, h2, h3, h4, lead, bq, pre, hr].filter(Boolean);
+          const maskOf = cs => cs.maskImage || cs.webkitMaskImage || "";
+          const bleedRanges = [...CSS.highlights]
+            .filter(([name, ch]) => name.startsWith("xhl-nb-") && ch.size)
+            .flatMap(([, ch]) => [...ch]);
+          const bleedProtected = bleedRanges.filter(r =>
+            r.startContainer.parentElement.closest('a,button,code,pre,[data-paseo-markdown-tag],iframe'),
+          ).length;
           const checks = isAfter ? {
             sharedLeftAxis: axisTargets.length === 12 && axisSpread <= 0.5,
             noGradients: noGradientTargets.every(el => getComputedStyle(el).backgroundImage === "none") &&
@@ -1048,19 +1077,21 @@ async function captureLongReplyCompare(browser, prevBundle, afterBundle) {
               getComputedStyle(p2, "::before").content,
               getComputedStyle(olLi, "::before").content,
             ].every(c => c === "none" || c === '""'),
-            h2HollowDiamond: !!h2 && getComputedStyle(h2, "::before").transform !== "none" && parseFloat(getComputedStyle(h2, "::before").borderTopWidth) === 1,
-            h3Dash: !!h3 && parseFloat(getComputedStyle(h3, "::before").width) === 7 && parseFloat(getComputedStyle(h3, "::before").height) === 1,
-            indentGuides1px: [lead, ul, subUl, ol].every(el => !!el && parseFloat(getComputedStyle(el).borderInlineStartWidth) === 1),
-            solidDivider1px: !!p2 && getComputedStyle(p2, "::before").height === "1px" && getComputedStyle(p2, "::before").backgroundColor !== "rgba(0, 0, 0, 0)",
-            quote2pxCorner: !!bq && parseFloat(getComputedStyle(bq).borderInlineStartWidth) === 2 &&
-              parseFloat(getComputedStyle(bq, "::after").borderTopWidth) === 1 && parseFloat(getComputedStyle(bq, "::after").borderRightWidth) === 1,
+            h1DualDiamonds: !!h1 && getComputedStyle(h1, "::before").transform !== "none" && getComputedStyle(h1, "::after").transform !== "none",
+            h2BaselineDiamond: !!h2 && getComputedStyle(h2, "::before").position === "absolute" && getComputedStyle(h2, "::before").transform !== "none" && parseFloat(getComputedStyle(h2, "::before").borderTopWidth) === 1,
+            h3Clean: !!h3 && getComputedStyle(h3, "::before").content === "none",
+            leftRailQuoteOnly: [lead, ul, subUl, ol].every(el => !!el && parseFloat(getComputedStyle(el).borderInlineStartWidth) === 0) &&
+              !!bq && parseFloat(getComputedStyle(bq).borderInlineStartWidth) === 2 &&
+              getComputedStyle(bq, "::before").transform !== "none" && getComputedStyle(bq, "::after").transform !== "none",
+            diamondDivider: !!p2 && getComputedStyle(p2, "::before").height === "9px" && maskOf(getComputedStyle(p2, "::before")).includes("data:image/svg+xml"),
             pre1pxCorner: !!pre && parseFloat(getComputedStyle(pre).borderTopWidth) === 1 && parseFloat(getComputedStyle(pre).borderInlineStartWidth) === 1 &&
               parseFloat(getComputedStyle(pre, "::after").borderTopWidth) === 1 && parseFloat(getComputedStyle(pre, "::after").borderRightWidth) === 1,
-            hrSolidDiamond: !!hr && parseFloat(getComputedStyle(hr).height) === 1 && getComputedStyle(hr).backgroundColor !== "rgba(0, 0, 0, 0)" &&
-              getComputedStyle(hr, "::after").transform !== "none" && parseFloat(getComputedStyle(hr, "::after").borderTopWidth) === 1,
+            hrDualDiamonds: !!hr && parseFloat(getComputedStyle(hr).height) === 1 && getComputedStyle(hr).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+              getComputedStyle(hr, "::before").transform !== "none" && getComputedStyle(hr, "::after").transform !== "none",
             table1pxThreeLine: !!table && parseFloat(getComputedStyle(table).borderTopWidth) === 1 && parseFloat(getComputedStyle(table).borderBottomWidth) === 1 &&
               getComputedStyle(table.querySelector("tbody tr:last-child td")).borderBottomColor === getComputedStyle(table.querySelector("thead th")).borderBottomColor,
             olNative: !!ol && getComputedStyle(ol).listStyleType === "decimal",
+            bleedActive: bleedRanges.length >= 12 && bleedProtected === 0,
           } : null;
           return {
             height: Math.ceil(chat.getBoundingClientRect().height),
@@ -1068,10 +1099,11 @@ async function captureLongReplyCompare(browser, prevBundle, afterBundle) {
             signature,
             checks,
             axisSpread,
+            bleedCount: bleedRanges.length,
           };
         }, idx === 1);
         if (idx === 1) {
-          assert.ok(Object.values(info.checks).every(Boolean), `Long-reply ${theme} alignment/1px check failed: ${JSON.stringify(info.checks)} spread=${info.axisSpread}`);
+          assert.ok(Object.values(info.checks).every(Boolean), `Long-reply ${theme} check failed: ${JSON.stringify(info.checks)} spread=${info.axisSpread} bleed=${info.bleedCount}`);
         }
         snaps.push({ ctx, info });
       }
@@ -1115,8 +1147,8 @@ async function captureLongReplyCompare(browser, prevBundle, afterBundle) {
                   .bar span{color:${muted};font-size:11px}
                   .col img{display:block;width:100%;height:auto}
                 </style></head><body><div class="grid">
-                  <div class="col"><div class="bar"><strong>${dark ? "深色" : "浅色"} · 改前（FanFrame ${prevSync} / xHighLight b873913）</strong><span>渐变分段线 · 列表悬空缩进无对准线 · 原生圆点</span></div><img src="${uris[0]}" alt="before"/></div>
-                  <div class="col"><div class="bar after"><strong>${dark ? "深色" : "浅色"} · 改后（FanFrame + xHighLight 4d74308）</strong><span>全块左轴同齐 · 纯实 1px 线条与缩进导轨 · 零渐变零伪编号</span></div><img src="${uris[1]}" alt="after"/></div>
+                  <div class="col"><div class="bar"><strong>${dark ? "深色" : "浅色"} · 改前（FanFrame ${prevSync} / xHighLight b873913）</strong><span>旧版渐隐短线 · 原生列表圆点 · 无数字晕散</span></div><img src="${uris[0]}" alt="before"/></div>
+                  <div class="col"><div class="bar after"><strong>${dark ? "深色" : "浅色"} · 改后（FanFrame + xHighLight a9ef624）</strong><span>等亮度 OKLCH 数字晕散（1.25em / 100%）· 夜庭菱钻纹样 · 仅引文左竖线</span></div><img src="${uris[1]}" alt="after"/></div>
                 </div></body></html>`,
               })
             : route.abort(),
@@ -1129,7 +1161,7 @@ async function captureLongReplyCompare(browser, prevBundle, afterBundle) {
         await plate.setViewportSize({ width: 1484, height: plateH });
         const file = `${theme}-long-reply-compare.png`;
         await plate.screenshot({ path: join(shots, file), animations: "disabled" });
-        console.log(file, 1484 * 2, plateH * 2, `prev:${prevSync} vs after:4d74308 axisSpread:${snaps[1].info.axisSpread}px`);
+        console.log(file, 1484 * 2, plateH * 2, `prev:${prevSync} vs after:a9ef624 axisSpread:${snaps[1].info.axisSpread}px bleedRanges:${snaps[1].info.bleedCount}`);
       } finally {
         await plate.close();
       }
@@ -1140,6 +1172,152 @@ async function captureLongReplyCompare(browser, prevBundle, afterBundle) {
       await afterCtx.page.evaluate(() => { disposeMessage(); uninstall(); }).catch(() => {});
       await prevCtx.page.close();
       await afterCtx.page.close();
+    }
+  }
+}
+
+const numberBleedCloseupMd = [
+  "屏幕每隔 20 秒刷新一次，可用率保持 99.95% 且重试不超过 3 次，随后在慢路径里回退等待 120 ms，并在边缘补充记录 42 次心跳确认。",
+  "语义边界：跳过括注（最多 3 次）、书名《夜行》“已到站”、链接[超时 200 ms](https://example.org/timeout) 与 `99 ms`，仅晕染普通邻字。",
+  "> 引文亮度保持：值班日志要求每隔 15 秒复核一次，超过 30 秒立即切备。",
+  "## 网关超时与重试策略",
+  "结论先行：先重试（最多 3 次），再等 20 秒；仍失败就直接切读日志，不要把上游雪崩拖进主线程。",
+  "昨晚 23:40 起的 18 分钟窗口里，边缘节点把 P99 延迟从 48 ms 拉高到 310 ms，其中 64% 的超时集中在单次重试间隔不足 500 ms 的热路径上；把退避基准放宽到 1.5 s 后，错误率在 3 分钟内从 4.2% 回落到 0.08%。",
+  [
+    "- 热路径读请求：超时阈值 120 ms，最多重试 2 次，两次之间抖动退避 80 ms。",
+    "- 写链路幂等任务：保留 30 秒租约，超过 5 次失败自动转入死信队列待人工复核。",
+  ].join("\n"),
+].join("\n\n");
+
+async function captureNumberBleedCloseup(browser, afterBundle) {
+  for (const theme of ["dark", "light"]) {
+    const offCtx = await open(browser, afterBundle, theme, false);
+    const onCtx = await open(browser, afterBundle, theme, false);
+    try {
+      const snaps = [];
+      for (const [idx, ctx] of [offCtx, onCtx].entries()) {
+        const enabled = idx === 1;
+        await ctx.page.setViewportSize({ width: 700, height: 1000 });
+        await ctx.page.evaluate(({ md, enabled }) => {
+          chat.style.padding = "24px 30px 28px";
+          FF.updateFanframePrefs({
+            xhighlightTrial: true,
+            xhighlightNumberBleed: enabled,
+            xhighlightNumberBleedRadius: 1.25,
+            xhighlightNumberBleedStrength: 1,
+          });
+          renderMessage(md, false);
+          // Magnify the top 3 blocks (prose + semantic boundary + blockquote) to 21px for close-up inspection.
+          const host = reply.querySelector(".enrm-text");
+          for (const el of [...host.children].slice(0, 3)) {
+            if (el.tagName === "P") el.style.fontSize = "21px";
+            if (el.tagName === "BLOCKQUOTE") {
+              el.style.setProperty("--ff-xhl-base", "21px");
+              el.style.fontSize = "21px";
+            }
+          }
+        }, { md: numberBleedCloseupMd, enabled });
+        await settle(ctx.page);
+        const info = await ctx.page.evaluate(() => {
+          const nb = [...CSS.highlights].filter(([n, ch]) => n.startsWith("xhl-nb-") && ch.size);
+          const nbRanges = nb.flatMap(([, ch]) => [...ch]);
+          const nbProtected = nbRanges.filter(r =>
+            r.startContainer.parentElement.closest('a,button,code,pre,[data-paseo-markdown-tag],iframe'),
+          ).length;
+          const nbQuoteCount = nb.filter(([n]) => n.startsWith("xhl-nb-q")).reduce((s, [, ch]) => s + ch.size, 0);
+          const signature = [...reply.querySelectorAll('a,code')].map(n => [n.textContent, getComputedStyle(n).color]);
+          return {
+            height: Math.ceil(chat.getBoundingClientRect().height),
+            text: reply.textContent,
+            signature,
+            nbTotal: nbRanges.length,
+            nbProtected,
+            nbQuoteCount,
+            nbChannels: nb.map(([n]) => n),
+          };
+        });
+        if (!enabled) {
+          assert.equal(info.nbTotal, 0, "Expected zero numberBleed ranges when disabled: " + JSON.stringify(info));
+        } else {
+          assert.ok(info.nbTotal >= 18, "Expected rich numberBleed ranges when enabled: " + JSON.stringify(info));
+          assert.equal(info.nbProtected, 0, "numberBleed leaked into protected nodes");
+          assert.ok(info.nbQuoteCount >= 2, "Expected quote-slot numberBleed ranges: " + JSON.stringify(info));
+        }
+        snaps.push({ ctx, info });
+      }
+      assert.equal(snaps[0].info.text, snaps[1].info.text);
+      assert.deepEqual(snaps[0].info.signature, snaps[1].info.signature);
+      const height = Math.max(snaps[0].info.height, snaps[1].info.height);
+      const uris = [];
+      for (const s of snaps) {
+        await s.ctx.page.setViewportSize({ width: 700, height });
+        await settle(s.ctx.page);
+        const buf = await s.ctx.page.screenshot({ type: "png", animations: "disabled" });
+        uris.push("data:image/png;base64," + buf.toString("base64"));
+      }
+      const plate = await browser.newPage({
+        offline: true,
+        viewport: { width: 1444, height: height + 106 },
+        deviceScaleFactor: 2,
+        colorScheme: theme,
+        reducedMotion: "reduce",
+      });
+      try {
+        const dark = theme === "dark";
+        const bg = dark ? "#16181c" : "#eceef2";
+        const cardBg = dark ? "#1c1e23" : "#f7f8fa";
+        const ink = dark ? "#d6ccbc" : "#1e222a";
+        const muted = dark ? "#9c9993" : "#5c6472";
+        const border = dark ? "rgba(214,204,188,0.2)" : "rgba(30,34,42,0.16)";
+        const accent = dark ? "#ddbc86" : "#815817";
+        await plate.route("**/*", route =>
+          route.request().url() === entry
+            ? route.fulfill({
+                contentType: "text/html",
+                body: `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+                  *{box-sizing:border-box;border-radius:0}
+                  body{margin:0;padding:18px;background:${bg};color:${ink};font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+                  .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid ${border}}
+                  .head h1{margin:0;font-size:15px;font-weight:600;color:${ink}}
+                  .head span{font-size:12px;color:${muted}}
+                  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+                  .col{border:1px solid ${border};background:${cardBg};display:flex;flex-direction:column}
+                  .bar{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-bottom:1px solid ${border};font-size:12px}
+                  .bar strong{font-weight:600;color:${ink}}
+                  .bar.after strong{color:${accent}}
+                  .bar span{color:${muted};font-size:11px}
+                  .col img{display:block;width:100%;height:auto}
+                  .foot{display:flex;justify-content:space-between;margin-top:10px;font-size:11.5px;color:${muted}}
+                </style></head><body>
+                  <div class="head"><h1>FanFrame 宿主正文 · 数字染色晕散局部特写（${dark ? "深色" : "浅色"} · 等亮度 OKLCH）</h1><span>上半 21px 局部特写 · 下半 17px 长回复语境 · 零 DOM 包装</span></div>
+                  <div class="grid">
+                    <div class="col"><div class="bar"><strong>关闭晕散</strong><span>numberBleed: false</span></div><img src="${uris[0]}" alt="bleed-off"/></div>
+                    <div class="col"><div class="bar after"><strong>默认晕散</strong><span>半径 1.25em · 强度 100% · 锁各自原本亮度 L</span></div><img src="${uris[1]}" alt="bleed-on"/></div>
+                  </div>
+                  <div class="foot"><span>语义边界：自动跳过括注 / 书名 / 引语 / 领起 / 代码 / 链接（protected = 0）</span><span>晕散 Highlight Range 总数：${snaps[1].info.nbTotal}（含引文 ${snaps[1].info.nbQuoteCount}）</span></div>
+                </body></html>`,
+              })
+            : route.abort(),
+        );
+        await plate.goto(entry);
+        await plate.evaluate(async () => {
+          await Promise.all([...document.images].map(img => img.decode().catch(() => {})));
+        });
+        const plateH = await plate.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height));
+        await plate.setViewportSize({ width: 1444, height: plateH });
+        const file = `${theme}-number-bleed-closeup.png`;
+        await plate.screenshot({ path: join(shots, file), animations: "disabled" });
+        console.log(file, 1444 * 2, plateH * 2, `bleedRanges:${snaps[1].info.nbTotal} quote:${snaps[1].info.nbQuoteCount}`);
+      } finally {
+        await plate.close();
+      }
+      assert.deepEqual(offCtx.errors, []);
+      assert.deepEqual(onCtx.errors, []);
+    } finally {
+      await offCtx.page.evaluate(() => { disposeMessage(); uninstall(); }).catch(() => {});
+      await onCtx.page.evaluate(() => { disposeMessage(); uninstall(); }).catch(() => {});
+      await offCtx.page.close();
+      await onCtx.page.close();
     }
   }
 }
@@ -1155,6 +1333,7 @@ async function run() {
     await captureSettings(browser,settingsCode);
     await captureComfortBackgrounds(browser,afterBundle);
     await captureLongReplyCompare(browser,prevBundle,afterBundle);
+    await captureNumberBleedCloseup(browser,afterBundle);
     for(const theme of ["dark","light"]) {
       const pair=[];
       for(const before of [true,false]) pair.push(await open(browser,bundles[before?0:1],theme,before));
