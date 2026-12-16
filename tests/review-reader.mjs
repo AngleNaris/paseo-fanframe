@@ -16,6 +16,7 @@ const lib = resolve(process.argv[2] || "../xHighLight");
 const {launch} = createRequire(import.meta.url)(join(lib,"tests/browser.cjs"));
 const shots = resolve(process.env.FANFRAME_READER_SHOTS || "docs/review-shots/reader-trial");
 const baseline = "f1bd63b";
+const prevSync = "002d701";
 const entry = "https://reader.invalid/";
 const renderer = installedRenderer();
 mkdirSync(shots,{recursive:true});
@@ -45,17 +46,24 @@ const streaming = [
   "然而，最后一批里还有一条备注：“别把未确认的数字拆开。”我正在核对《延时记录》中的 200 ms 到 1,200 ms，以及下一段刚刚收到的"
 ].join("\n\n");
 
-async function plugin(before) {
+async function plugin(mode) {
+  const isClassic = mode === true || mode === "classic";
+  const isPrev = mode === "prev";
+  const rev = isClassic ? baseline : prevSync;
   const result = await build({
     stdin:{contents:'export * from "./client/web";export * from "./client/themes";'+
-      (before ? "" : 'export {Controller} from "./client/vendor/xhighlight";'),resolveDir:process.cwd()},
+      (isClassic ? "" : 'export {Controller} from "./client/vendor/xhighlight";'),resolveDir:process.cwd()},
     bundle:true,write:false,format:"iife",platform:"browser",globalName:"FF",target:"es2022",
     plugins:[{name:"web-fixture",setup(b) {
       b.onResolve({filter:/^react-native$/},() => ({path:"rn",namespace:"fixture"}));
       b.onLoad({filter:/.*/,namespace:"fixture"},() => ({contents:'export const Platform={OS:"web"};'}));
-      if (before) b.onLoad({filter:/[\\/]client[\\/]web\.ts$/},args => ({
-        contents:execFileSync("git",["show",baseline+":client/web.ts"],{encoding:"utf8"}),
+      if (isClassic || isPrev) b.onLoad({filter:/[\\/]client[\\/]web\.ts$/},() => ({
+        contents:execFileSync("git",["show",rev+":client/web.ts"],{encoding:"utf8"}),
         loader:"ts",resolveDir:join(process.cwd(),"client")
+      }));
+      if (isPrev) b.onLoad({filter:/[\\/]client[\\/]vendor[\\/]xhighlight[\\/]index\.js$/},() => ({
+        contents:execFileSync("git",["show",rev+":client/vendor/xhighlight/index.js"],{encoding:"utf8"}),
+        loader:"js",resolveDir:join(process.cwd(),"client/vendor/xhighlight")
       }));
     }}]
   });
@@ -146,6 +154,7 @@ async function scene(page,live,before,theme) {
       pLeadingRatio: pStyle ? Math.round((parseFloat(pStyle.lineHeight) / parseFloat(pStyle.fontSize)) * 100) / 100 : 0,
       dividerHeight: dividerStyle ? dividerStyle.height : "",
       dividerBg: dividerStyle ? dividerStyle.backgroundImage : "",
+      dividerContent: dividerStyle ? dividerStyle.content : "",
       dividerMarginLeft: dividerStyle ? dividerStyle.marginLeft : "",
       dividerMarginRight: dividerStyle ? dividerStyle.marginRight : "",
       h2Size: h2Style ? parseFloat(h2Style.fontSize) : 0,
@@ -186,8 +195,9 @@ async function scene(page,live,before,theme) {
     if (!live) {
       assert.match(info.typography.bqFont,/Kaiti|KaiTi|STKaiti/i);
       assert.equal(info.typography.bqSize, info.typography.pSize);
-      assert.equal(info.typography.dividerHeight, "5px");
-      assert.match(info.typography.dividerBg, /radial-gradient/);
+      assert.equal(info.typography.dividerHeight, "13px");
+      assert.match(info.typography.dividerBg, /linear-gradient/);
+      assert.ok(info.typography.dividerContent && info.typography.dividerContent !== "none", "Missing numbered divider content: " + info.typography.dividerContent);
       assert.equal(info.typography.dividerMarginLeft, "0px");
       assert.ok(parseFloat(info.typography.dividerMarginRight) > 20, "Expected left-aligned divider to anchor flush left: "+info.typography.dividerMarginRight);
     } else {
@@ -343,12 +353,18 @@ async function captureMarkdownMedia(page, theme) {
     const bq = host.querySelector("blockquote");
     const taskLi = host.querySelector('li:has(input[type="checkbox"])');
     const taskInput = taskLi?.querySelector('input[type="checkbox"]');
+    const topUl = host.querySelector("ul");
     const subUl = host.querySelector("ul ul");
     const subSubUl = host.querySelector("ul ul ul");
+    const l1Li = topUl?.querySelector(":scope > li:not(:has(input[type='checkbox']))");
+    const l2Li = subUl?.querySelector(":scope > li");
+    const l3Li = subSubUl?.querySelector(":scope > li");
     const table = host.querySelector("table");
     const tableWrap = table?.parentElement;
     const th = host.querySelector("thead th");
     const tr = host.querySelector("tbody tr");
+    const trEven = host.querySelector("tbody tr:nth-child(2)");
+    const lastTd = host.querySelector("tbody tr:last-child td");
     const hr = host.querySelector("hr");
     const pre = host.querySelector('[data-paseo-markdown-tag="pre"]');
     const code = host.querySelector(":not(pre) > code");
@@ -359,10 +375,17 @@ async function captureMarkdownMedia(page, theme) {
     const sup = reply.querySelector("sup");
     const fnRef = document.getElementById("ff-fn-ref");
     const footnotes = document.getElementById("ff-footnotes");
+    const fnOl = footnotes?.querySelector("ol");
+    const fnLi = footnotes?.querySelector("ol > li");
     const beforeOf = el => getComputedStyle(el, "::before");
+    const afterOf = el => getComputedStyle(el, "::after");
     const leftB = beforeOf(pLeft2);
     const centerB = beforeOf(pCenter2);
     const rightB = beforeOf(pRight2);
+    const l1B = l1Li ? beforeOf(l1Li) : null;
+    const l2B = l2Li ? beforeOf(l2Li) : null;
+    const l3B = l3Li ? beforeOf(l3Li) : null;
+    const hrAfter = hr ? afterOf(hr) : null;
     const gridImgs = [...(pGrid?.querySelectorAll("img") || [])];
     const zeroRadiusTargets = [
       pInline?.querySelector("img"),
@@ -391,9 +414,9 @@ async function captureMarkdownMedia(page, theme) {
     return {
       zeroRadius,
       inlineImgNotMedia: !pInline.hasAttribute("data-xhl-media") && getComputedStyle(pInline.querySelector("img")).display === "inline",
-      leftDivider: leftB.height === "5px" && leftB.marginLeft === "0px" && parseFloat(leftB.marginRight) > 30,
-      centerDivider: pCenter2.dataset.xhlAlign === "center" && Math.abs(parseFloat(centerB.marginLeft) - parseFloat(centerB.marginRight)) < 1.5 && parseFloat(centerB.marginLeft) > 30,
-      rightDivider: pRight2.dataset.xhlAlign === "right" && rightB.marginRight === "0px" && parseFloat(rightB.marginLeft) > 30,
+      leftDivider: leftB.height === "13px" && leftB.backgroundImage.includes("linear-gradient") && leftB.marginLeft === "0px" && parseFloat(leftB.marginRight) > 30,
+      centerDivider: pCenter2.dataset.xhlAlign === "center" && centerB.height === "13px" && Math.abs(parseFloat(centerB.marginLeft) - parseFloat(centerB.marginRight)) < 1.5 && parseFloat(centerB.marginLeft) > 30,
+      rightDivider: pRight2.dataset.xhlAlign === "right" && rightB.height === "13px" && rightB.marginRight === "0px" && parseFloat(rightB.marginLeft) > 30,
       noDividerAfterFigure: beforeOf(pRight1).backgroundImage === "none",
       singleImgBox: !!singleImg && parseFloat(getComputedStyle(singleImg).borderTopWidth) === 1 && singleImg.getBoundingClientRect().width < host.getBoundingClientRect().width - 100,
       noDividerAfterSingle: beforeOf(pAfterSingle).backgroundImage === "none",
@@ -401,26 +424,40 @@ async function captureMarkdownMedia(page, theme) {
         gridImgs.every(img => img.getBoundingClientRect().height > 80 && parseFloat(getComputedStyle(img).borderTopWidth) === 1) &&
         Math.abs(gridImgs[0].getBoundingClientRect().top - gridImgs[1].getBoundingClientRect().top) < 2,
       noDividerGrid: beforeOf(pGrid).backgroundImage === "none" && beforeOf(pAfterGrid).backgroundImage === "none",
-      figureNoIndent: getComputedStyle(fig).marginInlineStart === "0px" && /Kaiti|KaiTi|STKaiti/i.test(getComputedStyle(fig.querySelector("figcaption")).fontFamily),
-      quote2px: parseFloat(getComputedStyle(bq).borderInlineStartWidth) === 2,
-      nestedBullets: getComputedStyle(subUl).listStyleType === "circle" && getComputedStyle(subSubUl).listStyleType === "square",
-      taskHanging: getComputedStyle(taskLi).listStyleType === "none" && parseFloat(getComputedStyle(taskInput).marginLeft) < -10,
+      figureNoIndent: getComputedStyle(fig).marginInlineStart === "0px" && /Kaiti|KaiTi|STKaiti/i.test(getComputedStyle(fig.querySelector("figcaption")).fontFamily) && beforeOf(fig.querySelector("figcaption")).transform !== "none",
+      quote2px: parseFloat(getComputedStyle(bq).borderInlineStartWidth) === 2 && getComputedStyle(bq).backgroundImage.includes("linear-gradient"),
+      nestedDiamonds: getComputedStyle(topUl).listStyleType === "none" &&
+        getComputedStyle(subUl).listStyleType === "none" &&
+        parseFloat(getComputedStyle(subUl).borderInlineStartWidth) === 1 &&
+        l1B?.transform !== "none" &&
+        l2B?.transform !== "none" && parseFloat(l2B?.borderTopWidth || "0") > 0 &&
+        l3B?.transform === "none" && parseFloat(l3B?.width || "0") >= 5.5,
+      orderedRuler: !!fnOl && getComputedStyle(fnOl).listStyleType === "none" && !!fnLi && beforeOf(fnLi).borderRightWidth === "1px",
+      taskHanging: getComputedStyle(taskLi).listStyleType === "none" && beforeOf(taskLi).display === "none" && parseFloat(getComputedStyle(taskInput).marginLeft) < -10,
       tableClean: getComputedStyle(table).borderCollapse === "collapse" &&
-        parseFloat(getComputedStyle(table).borderTopWidth) === 0 &&
+        parseFloat(getComputedStyle(table).borderTopWidth) === 2 &&
+        parseFloat(getComputedStyle(table).borderBottomWidth) >= 1 &&
+        parseFloat(getComputedStyle(table).borderLeftWidth) === 0 &&
         parseFloat(getComputedStyle(th).borderLeftWidth) === 0 &&
         parseFloat(getComputedStyle(th).borderRightWidth) === 0 &&
         parseFloat(getComputedStyle(th).borderBottomWidth) === 1 &&
+        !!lastTd && getComputedStyle(lastTd).borderBottomColor === getComputedStyle(th).borderBottomColor &&
         /left|start/.test(getComputedStyle(th).textAlign) &&
-        getComputedStyle(tr).backgroundColor === "rgba(0, 0, 0, 0)",
-      hr1px: parseFloat(getComputedStyle(hr).height) === 1 && parseFloat(getComputedStyle(hr).borderTopWidth) === 0,
-      pre1px: parseFloat(getComputedStyle(pre).borderTopWidth) === 1,
+        getComputedStyle(tr).backgroundColor === "rgba(0, 0, 0, 0)" &&
+        !!trEven && getComputedStyle(trEven).backgroundColor !== "rgba(0, 0, 0, 0)",
+      hrDiamond: parseFloat(getComputedStyle(hr).height) === 1 && parseFloat(getComputedStyle(hr).borderTopWidth) === 0 &&
+        getComputedStyle(hr).backgroundImage.includes("linear-gradient") &&
+        !!hrAfter && hrAfter.transform !== "none" && parseFloat(hrAfter.borderTopWidth) > 0,
+      preCorners: parseFloat(getComputedStyle(pre).borderTopWidth) === 1 &&
+        parseFloat(getComputedStyle(pre).borderInlineStartWidth) === 2 &&
+        getComputedStyle(pre).backgroundImage.includes("linear-gradient"),
       code1px: parseFloat(getComputedStyle(code).borderTopWidth) === 1,
       del1px: getComputedStyle(del).textDecorationLine.includes("line-through") && getComputedStyle(del).textDecorationThickness === "1px",
       linkUnderline: getComputedStyle(link).textDecorationLine.includes("underline") && getComputedStyle(link).textDecorationThickness === "1px",
       kbd2px: parseFloat(getComputedStyle(kbd).borderBottomWidth) === 2,
       markTinted: getComputedStyle(mark).backgroundColor !== "rgb(255, 255, 0)",
       supZeroLeading: getComputedStyle(sup).lineHeight === "0px" && getComputedStyle(fnRef).textDecorationLine === "none",
-      footnotes1px: parseFloat(getComputedStyle(footnotes).borderTopWidth) === 1,
+      footnotes1px: parseFloat(getComputedStyle(footnotes).borderTopWidth) === 1 && getComputedStyle(footnotes).backgroundImage.includes("linear-gradient"),
     };
   });
   assert.ok(Object.values(check).every(Boolean), "Markdown/media check failed: " + JSON.stringify(check));
@@ -916,8 +953,179 @@ async function captureComfortBackgrounds(browser, afterBundle) {
   }
 }
 
+const longReplyMarkdown = [
+  "# 长对话回复的阅读节奏与版面秩序重构方案",
+  "在真实的多轮对话里，单次长回复动辄超过 1,200 字且混合了多段说明、小标题、嵌套清单、数据表与代码片段。如果不对连续段落建立清晰的空间锚点，整屏文字在背光下就会塌成一片均质的灰墙，扫读定位与回头核对的成本都会成倍上升。",
+  "我们先把问题拆回到最常见的日常场景：当你打开一条包含五六个自然段的分析回复时，人眼在连续扫过四五段没有节拍标记的文字后，很难凭余光记住“刚才那条限制条件是在第二段还是第三段”。",
+  "很多人会误以为加大字号或把段落硬拆成一行一句话就能缓解，但那样反而会切断完整论述的呼吸感，让长篇推理显得支离破碎。真正有效的做法是在不改动任何原文字符、不插入多余包装节点、也不破坏原生拖选复制的前提下，靠克制的几何引导线与编号分段尺，把一堵密不透风的字墙收拾成有章法的阅读块。",
+  "核心原则：先把每句话的主干稳定在最清楚的一档，再让括号补充（例如「仅限只读窗口，不触发写锁」）与次要从句自然退后半步。首先，每个句号与分号落下后立刻重锚回正文主色，短句之间绝不来回闪烁；同时配合跨段落三阶循环亮度，让连片长文一眼拉开前后纵深。",
+  "其次，连续段落之间用跟随对齐轴的编号几何分段尺拉开层次，让每一段自带坐标而不挤占行宽；最后，标题、列表、引文与代码块共用同一套全直角建筑线条，确保整篇回复在视觉上干净利落。换言之，就算只花 5 秒钟纵向扫一眼，也能迅速抓住全文骨架。",
+  "## 连续长段与列表的整理策略",
+  "观察真实对话里最容易显得「乌泱泱」的两处结构，一处是三段以上无过渡的连续正文，另一处则是每条两三行、层层嵌套的长列表。旧版仅仅依靠极淡的段间短线与浏览器默认圆点，在密集文本中存在感偏弱，列表层级与正文边界也容易粘连。",
+  "本轮接入 xHighLight `3713ff6` 后，在不增加任何额外 DOM 节点的前提下，为整条助手回复引入一套克制而清晰的夜庭味全直角几何装饰：",
+  [
+    "- **段落节拍与编号分段尺**：相邻正文段间升级为「等宽段号 + 4px 锐利方钻 + 渐隐结构线」，按格式塔亲密性原则贴近下一段起手，跨章节或跨对话轮自动归零。",
+    "  - 左对齐默认锚定左起轴向右渐隐，居中文本自动切换为双翼对称，右对齐与 RTL 镜像靠右。",
+    "    - 单图、多图网格（`data-xhl-media`）与引文、列表内部自动抑制分段线，避免边框叠架。",
+    "- **全直角列表与嵌套导轨**：无序列表一级改用实心旋转小菱钻、二级空心菱钻、三级短横刻标，嵌套子列表左侧补一道极细 `1px` 竖向导轨，让三层缩进不再发散。",
+    "- **标题阶梯界碑**：H1 底边叠加强调短线与菱钻收尾；未自带序号的 H2 自动挂等宽节号 `01` 与双层底线，自带序号的标题自动退回单枚菱钻避免重复编号；H3 与 H4 分别配空心菱钻与短横刻标。",
+    "- [x] 已核验 `getSelection().toString()` 与原生复制不含任何伪元素编号或菱钻字符。",
+    "- [ ] 复核跨多轮对话切换与六套护眼底色下的饰角与标尺清晰度。",
+  ].join("\n"),
+  "> 排版备忘：装饰的职责是建立阅读秩序而非抢戏。当你核对「峰值延迟 ≤ 45 ms」「连续 3 次探针失败」等硬指标时，几何角标与领起路标让你少漏一行；当你顺着语气沉浸通读时，它又安静退回版面边缘。",
+  "## 2. 接入步骤与最小配置示例",
+  "### 挂载与运行时参数",
+  "保持原有挂载接口零破坏性变更，开启「试用 xHighLight」即可在宿主正文内直接获得篇章骨架、编号分段尺、列表导轨与引文直角饰角；如需古典批注质感，默认保留 `voice: \"kaiti\"`（仅点缀引文与图注，正文与标题始终黑体打底）。",
+  [
+    "1. 确定正文容器节点（避免包裹工具栏或输入框），按需通过 `exclude` 排除宿主挂件与富媒体卡片。",
+    "2. 挂载时选用 `preset: \"hierarchy\"` 与 `scale: \"balanced\"`（中文 1.80 行高、零额外字距，纯拉丁自动切 1.55）。",
+    "3. 流式回复场景传入真实滚动容器 `scroller`，回看或拖选文字时自动暂停跟尾，回底后恢复。",
+  ].join("\n"),
+  "#### 推荐初始化代码",
+  "~~~ts\nimport { mount } from \"./vendor/xhighlight\";\n\nconst reader = mount(scrollContainer, {\n  preset: \"hierarchy\",\n  scale: \"balanced\",\n  voice: \"kaiti\",\n  comfort: { type: true, hierarchy: true, dividers: true, lamp: true, groups: false },\n});\n~~~",
+  "---",
+  "## 关键指标与兼容性核对",
+  "下表汇总了本次视觉秩序升级前后的核心约束核查结果，所有数值均按 `tabular-nums` 等宽对齐，便于横向比对：",
+  [
+    "| 核对维度 | 实现机制 | 边界保障 |",
+    "| --- | --- | --- |",
+    "| 原文与复制 | 纯 CSS 伪元素 + 计数器 | 零 DOM 包装，逐码元 100% 一致 |",
+    "| 宿主样式隔离 | 低特指度桥接 + 原色守护 | 宿主自定义链接与代码高亮色优先保留 |",
+    "| 流式性能 | 增量扫描 + 视口裁剪 | 50,000 字 200 批维持 60 FPS |",
+    "| 几何规范 | 全元素 `border-radius: 0` | 锐利直角菱钻、L 型饰角与三线表格 |",
+  ].join("\n"),
+  "总结来看，这次改动没有增加任何花哨的卡片边框或多余颜色，而是把夜庭味建筑线条语言提纯成最克制的章节界碑、段间编号标尺与直角饰角，详见[阅读试点说明](https://example.org/reader-trial)。",
+  "即使整条 AI 回复里包含大段连续说明、嵌套列表、引文、代码与三线表，每一层信息也都能各归其位，彻底摆脱「一大片乌泱泱」的拥挤感。",
+].join("\n\n");
+
+async function captureLongReplyCompare(browser, prevBundle, afterBundle) {
+  for (const theme of ["dark", "light"]) {
+    const prevCtx = await open(browser, prevBundle, theme, false);
+    const afterCtx = await open(browser, afterBundle, theme, false);
+    try {
+      const snaps = [];
+      for (const [idx, ctx] of [prevCtx, afterCtx].entries()) {
+        await ctx.page.setViewportSize({ width: 720, height: 1200 });
+        await ctx.page.evaluate(md => {
+          chat.style.padding = "28px 34px 36px";
+          renderMessage(md, false);
+        }, longReplyMarkdown);
+        await settle(ctx.page);
+        const info = await ctx.page.evaluate((isAfter) => {
+          const host = reply.querySelector(".enrm-text");
+          const h1 = host.querySelector("h1");
+          const h2s = [...host.querySelectorAll("h2")];
+          const h3 = host.querySelector("h3");
+          const h4 = host.querySelector("h4");
+          const lead = host.querySelector("h1 + p");
+          const p2 = host.querySelector("h1 + p + p");
+          const bq = host.querySelector("blockquote");
+          const pre = host.querySelector('[data-paseo-markdown-tag="pre"]');
+          const hr = host.querySelector("hr");
+          const table = host.querySelector("table");
+          const ol = host.querySelector("ol");
+          const olLi = host.querySelector("ol > li");
+          const ul = host.querySelector("ul");
+          const subUl = host.querySelector("ul ul");
+          const signature = [...reply.querySelectorAll('a,code,[data-paseo-markdown-tag="pre"] span')].map(n => [n.textContent, getComputedStyle(n).color]);
+          const checks = isAfter ? {
+            h1Diamond: !!h1 && getComputedStyle(h1, "::after").transform !== "none" && getComputedStyle(h1).backgroundImage.includes("linear-gradient"),
+            h2NumberedAuto: h2s.length === 3 && !h2s[0].hasAttribute("data-xhl-numbered") && h2s[1].hasAttribute("data-xhl-numbered") && !h2s[2].hasAttribute("data-xhl-numbered"),
+            h2Badge: !!h2s[0] && getComputedStyle(h2s[0], "::before").borderLeftWidth === "2px",
+            h3Diamond: !!h3 && getComputedStyle(h3, "::before").transform !== "none" && parseFloat(getComputedStyle(h3, "::before").borderTopWidth) > 0,
+            h4Tick: !!h4 && parseFloat(getComputedStyle(h4, "::before").width) >= 7.5,
+            leadRule: !!lead && parseFloat(getComputedStyle(lead).borderInlineStartWidth) === 1 && getComputedStyle(lead).backgroundImage.includes("linear-gradient"),
+            numberedDivider: !!p2 && getComputedStyle(p2, "::before").height === "13px" && getComputedStyle(p2, "::before").backgroundImage.includes("linear-gradient"),
+            quoteCorners: !!bq && parseFloat(getComputedStyle(bq).borderInlineStartWidth) === 2 && getComputedStyle(bq).backgroundImage.includes("linear-gradient"),
+            preCorners: !!pre && parseFloat(getComputedStyle(pre).borderInlineStartWidth) === 2 && getComputedStyle(pre).backgroundImage.includes("linear-gradient"),
+            hrDiamond: !!hr && getComputedStyle(hr, "::after").transform !== "none" && getComputedStyle(hr).backgroundImage.includes("linear-gradient"),
+            tableThreeLine: !!table && parseFloat(getComputedStyle(table).borderTopWidth) === 2 && parseFloat(getComputedStyle(table).borderBottomWidth) >= 1 && getComputedStyle(table.querySelector("tbody tr:last-child td")).borderBottomColor === getComputedStyle(table.querySelector("thead th")).borderBottomColor,
+            listZeroDot: !!ul && getComputedStyle(ul).listStyleType === "none" && !!subUl && parseFloat(getComputedStyle(subUl).borderInlineStartWidth) === 1,
+            olRuler: !!ol && getComputedStyle(ol).listStyleType === "none" && !!olLi && getComputedStyle(olLi, "::before").borderRightWidth === "1px",
+          } : null;
+          return {
+            height: Math.ceil(chat.getBoundingClientRect().height),
+            text: reply.textContent,
+            signature,
+            checks,
+          };
+        }, idx === 1);
+        if (idx === 1) {
+          assert.ok(Object.values(info.checks).every(Boolean), `Long-reply ${theme} ornament check failed: ${JSON.stringify(info.checks)}`);
+        }
+        snaps.push({ ctx, info });
+      }
+      assert.equal(snaps[0].info.text, snaps[1].info.text);
+      assert.deepEqual(snaps[0].info.signature, snaps[1].info.signature);
+      const height = Math.max(snaps[0].info.height, snaps[1].info.height);
+      const uris = [];
+      for (const s of snaps) {
+        await s.ctx.page.setViewportSize({ width: 720, height });
+        await settle(s.ctx.page);
+        const buf = await s.ctx.page.screenshot({ type: "png", animations: "disabled" });
+        uris.push("data:image/png;base64," + buf.toString("base64"));
+      }
+      const plate = await browser.newPage({
+        offline: true,
+        viewport: { width: 1484, height: height + 86 },
+        deviceScaleFactor: 2,
+        colorScheme: theme,
+        reducedMotion: "reduce",
+      });
+      try {
+        const dark = theme === "dark";
+        const bg = dark ? "#16181c" : "#eceef2";
+        const cardBg = dark ? "#1c1e23" : "#f7f8fa";
+        const ink = dark ? "#d6ccbc" : "#1e222a";
+        const muted = dark ? "#9c9993" : "#5c6472";
+        const border = dark ? "rgba(214,204,188,0.2)" : "rgba(30,34,42,0.16)";
+        const accent = dark ? "#c9b38a" : "#7a5826";
+        await plate.route("**/*", route =>
+          route.request().url() === entry
+            ? route.fulfill({
+                contentType: "text/html",
+                body: `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+                  *{box-sizing:border-box;border-radius:0}
+                  body{margin:0;padding:18px;background:${bg};color:${ink};font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+                  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+                  .col{border:1px solid ${border};background:${cardBg};display:flex;flex-direction:column}
+                  .bar{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-bottom:1px solid ${border};font-size:12px}
+                  .bar strong{font-weight:600;color:${ink}}
+                  .bar.after strong{color:${accent}}
+                  .bar span{color:${muted};font-size:11px}
+                  .col img{display:block;width:100%;height:auto}
+                </style></head><body><div class="grid">
+                  <div class="col"><div class="bar"><strong>${dark ? "深色" : "浅色"} · 改前（FanFrame ${prevSync} / xHighLight b873913）</strong><span>旧版淡分段线 · 原生列表圆点 · 无章节/角标装饰</span></div><img src="${uris[0]}" alt="before"/></div>
+                  <div class="col"><div class="bar after"><strong>${dark ? "深色" : "浅色"} · 改后（FanFrame + xHighLight 3713ff6）</strong><span>节号/菱钻 · 编号分段尺 · 列表导轨 · 直角 L 型饰角 · 三线表</span></div><img src="${uris[1]}" alt="after"/></div>
+                </div></body></html>`,
+              })
+            : route.abort(),
+        );
+        await plate.goto(entry);
+        await plate.evaluate(async () => {
+          await Promise.all([...document.images].map(img => img.decode().catch(() => {})));
+        });
+        const plateH = await plate.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height));
+        await plate.setViewportSize({ width: 1484, height: plateH });
+        const file = `${theme}-long-reply-compare.png`;
+        await plate.screenshot({ path: join(shots, file), animations: "disabled" });
+        console.log(file, 1484 * 2, plateH * 2, "prev:002d701 vs after:3713ff6");
+      } finally {
+        await plate.close();
+      }
+      assert.deepEqual(prevCtx.errors, []);
+      assert.deepEqual(afterCtx.errors, []);
+    } finally {
+      await prevCtx.page.evaluate(() => { disposeMessage(); uninstall(); }).catch(() => {});
+      await afterCtx.page.evaluate(() => { disposeMessage(); uninstall(); }).catch(() => {});
+      await prevCtx.page.close();
+      await afterCtx.page.close();
+    }
+  }
+}
+
 async function run() {
-  const [beforeBundle,afterBundle,settingsCode] = await Promise.all([plugin(true),plugin(false),settingsPlugin()]);
+  const [beforeBundle,prevBundle,afterBundle,settingsCode] = await Promise.all([plugin("classic"),plugin("prev"),plugin(false),settingsPlugin()]);
   const bundles = [beforeBundle,afterBundle];
   stop();
   const browser = await launch();
@@ -926,6 +1134,7 @@ async function run() {
     console.log("Chromium",browser.version());
     await captureSettings(browser,settingsCode);
     await captureComfortBackgrounds(browser,afterBundle);
+    await captureLongReplyCompare(browser,prevBundle,afterBundle);
     for(const theme of ["dark","light"]) {
       const pair=[];
       for(const before of [true,false]) pair.push(await open(browser,bundles[before?0:1],theme,before));

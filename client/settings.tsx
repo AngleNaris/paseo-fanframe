@@ -319,7 +319,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="试用 xHighLight（仅助手回复，关闭恢复经典染色）"
-            hint="启用连续句阶主从、朱墨领起、黑体打底与楷体引文点缀、图文混排与 Markdown 细节修饰、段间对齐渐隐细线及句级驻留提灯；开启后在下方展开微调项。"
+            hint="启用连续句阶主从、朱墨领起、黑体打底与楷体引文点缀、夜庭味全直角几何装饰（节号/菱钻/导语引线/L 型饰角/三线表）、段间编号几何分段尺及句级驻留提灯；开启后在下方展开微调项。"
             value={prefs.xhighlightTrial}
             disabled={!isWeb || !prefs.proseLayering}
             onValueChange={(value) => {
@@ -367,7 +367,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
               />
               <SettingsSwitch
                 label="块级体裁层级"
-                hint="启用 H1–H6 非对称章节留白、图文混排（行内小图 / 1px 直角细框单图与多图并排）及列表、任务清单、2px 引文、左对齐表格、代码块与链接脚注等全直角修饰。"
+                hint="启用 H1/H2 节号与底线菱钻、H3/H4 菱钻刻标、导语左缘引线、列表菱钻/补零标尺、引文与代码 L 型饰角及左脊柱、空心菱钻 hr、三线表格与图文混排全直角修饰。"
                 value={prefs.xhighlightBlockHierarchy}
                 disabled={!isWeb || !prefs.proseLayering}
                 onValueChange={(value) => {
@@ -376,7 +376,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
               />
               <SettingsSwitch
                 label="段间对齐渐隐细线"
-                hint="按段落对齐轴在相邻正文段间绘制零 DOM 渐隐细线（左贴左、右贴右、居中双翼，图段上下自动收起），不进入复制选区。"
+                hint="按段落对齐轴在相邻正文段间绘制零 DOM 编号几何分段尺（左贴左、右贴右、居中双翼，跨章节/对话轮自动归零，图段上下自动收起），不进入复制选区。"
                 value={prefs.xhighlightDividers}
                 disabled={!isWeb || !prefs.proseLayering}
                 onValueChange={(value) => {
