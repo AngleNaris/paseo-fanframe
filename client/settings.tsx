@@ -344,7 +344,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
               />
               <SettingsSwitch
                 label="块级体裁层级"
-                hint="启用 H1–H6 非对称章节留白、图文混排（行内小图 / 1px 细框单图与多图并排）及列表、任务清单、2px 引文、左对齐表格、代码块与链接脚注修饰。"
+                hint="启用 H1–H6 非对称章节留白、图文混排（行内小图 / 1px 直角细框单图与多图并排）及列表、任务清单、2px 引文、左对齐表格、代码块与链接脚注等全直角修饰。"
                 value={prefs.xhighlightBlockHierarchy}
                 disabled={!isWeb || !prefs.proseLayering}
                 onValueChange={(value) => {

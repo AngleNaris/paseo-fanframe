@@ -1018,6 +1018,10 @@ ${xhlRoot}:focus-visible {
   outline: none !important;
   box-shadow: none !important;
 }
+${xhlRoot}::-webkit-scrollbar-thumb,
+${xhlRoot} *::-webkit-scrollbar-thumb {
+  border-radius: 0 !important;
+}
 ${xhlRoot} :is(h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, dl, figure, table, pre, hr, .table-wrap, .footnotes, [role="doc-endnotes"], [data-footnotes]) {
   max-inline-size: 100% !important;
 }
@@ -1131,7 +1135,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe} {
   padding: 0.68em 1.1em !important;
   border-inline-start-width: 2px !important;
   border-left-width: 2px !important;
-  border-radius: 0 var(--xhl-radius, 3px) var(--xhl-radius, 3px) 0;
+  border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy][data-xhl-voice="kaiti"] ${xhlScope} blockquote${xhlSafe} {
   font-size: var(--ff-xhl-base, 17px) !important;
@@ -1156,11 +1160,12 @@ ${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy]:last-child {
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} p:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)) img${xhlSafe} {
   display: inline !important;
   vertical-align: middle !important;
-  border-radius: 2px;
+  border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media], ${xhlLinkedSingleMedia})${xhlSafe} {
   box-sizing: border-box !important;
   margin: 1.3em 0 !important;
+  border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > img${xhlSafe},
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media], ${xhlLinkedSingleMedia})${xhlSafe} :is(img, video, svg) {
@@ -1172,7 +1177,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media], ${xhlL
   max-height: 360px;
   margin: 0 auto 0 0 !important;
   border: 1px solid var(--xhl-rule, var(--xhl-rule-ink)) !important;
-  border-radius: var(--xhl-radius, 4px);
+  border-radius: 0 !important;
   background-color: var(--xhl-media-bg, transparent);
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > img${xhlSafe} {
@@ -1253,6 +1258,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li > input[type="checkbox"], li >
   height: 0.94em !important;
   margin: 0 0.46em 0 -1.4em !important;
   vertical-align: -0.11em !important;
+  border-radius: 0 !important;
   accent-color: var(--xhl-bracket, var(--xhl-b)) !important;
 }
 ${xhlReply} li[data-xhl-block][data-xhl-hierarchy] {
@@ -1282,6 +1288,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > div:has(> table),
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > div:has(> [data-paseo-markdown-tag="pre"]),
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(table:not(div > table), pre, .table-wrap)${xhlSafe} {
   margin: 1.25em 0 !important;
+  border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} div > table${xhlSafe} {
   margin: 0 !important;
@@ -1291,6 +1298,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} table${xhlSafe} {
   border-collapse: collapse !important;
   border-spacing: 0 !important;
   border: 0 !important;
+  border-radius: 0 !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 0.925) !important;
   font-variant-numeric: tabular-nums !important;
 }
@@ -1317,14 +1325,14 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} pre${xhlSafe} {
   box-sizing: border-box !important;
   padding: 0.82em 1.05em !important;
   border: 1px solid var(--xhl-rule, var(--xhl-rule-ink)) !important;
-  border-radius: var(--xhl-radius, 4px);
+  border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :not(pre) > code${xhlSafe} {
   font-size: 0.875em !important;
   padding: 0.1em 0.36em !important;
   border: 1px solid ${prefs.markdownPalette ? "var(--ff-md-code-border)" : "var(--xhl-rule, var(--xhl-rule-ink))"} !important;
   ${prefs.markdownPalette ? "" : "background-color: var(--xhl-code-bg, var(--xhl-code-fill)) !important;"}
-  border-radius: var(--xhl-radius-sm, 3px);
+  border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} kbd${xhlSafe} {
   font-family: var(--xhl-mono, var(--xhl-mono-stack)) !important;
@@ -1334,7 +1342,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} kbd${xhlSafe} {
   border-width: 1px 1px 2px !important;
   border-style: solid !important;
   ${prefs.markdownPalette ? "" : "background-color: var(--xhl-code-bg, var(--xhl-code-fill)) !important;\n  border-color: var(--xhl-line-strong) !important;"}
-  border-radius: var(--xhl-radius-sm, 3px);
+  border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} hr${xhlSafe} {
   border: 0 !important;
@@ -1356,7 +1364,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(del, s, strike)${xhlSafe} {
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} mark${xhlSafe} {
   padding: 0.06em 0.28em !important;
-  border-radius: 2px;
+  border-radius: 0 !important;
   ${prefs.markdownPalette ? "" : "background-color: var(--xhl-mark-bg, var(--xhl-mark-fill)) !important;\n  color: var(--xhl-mark, var(--xhl-mark-ink)) !important;"}
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} a:any-link:not(:where(button, [role="button"], [role="doc-noteref"], sup > a, :has(> img:only-child)))${xhlSafe} {
@@ -2368,7 +2376,7 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 15;
+const FANFRAME_WEB_SINGLETON_VERSION = 16;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();

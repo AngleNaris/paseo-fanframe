@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, cpSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,5 +91,16 @@ test("clean FanFrame store source compiles both entries with only host externals
     assert.equal(inputs.some(path => path.endsWith("vendor/xhighlight/index.js")), client);
     assert.ok(inputs.every(path => !path.includes("node_modules") && !path.startsWith((client ? "server" : "client") + "/")));
     assert.doesNotMatch(result.outputFiles[0].text, /@getpaseo\/client/);
+  }
+});
+
+test("xHighLight vendor and FanFrame web CSS enforce strict zero border-radius geometry", () => {
+  for (const rel of ["client/vendor/xhighlight/index.js", "client/web.ts"]) {
+    const src = readFileSync(join(root, rel), "utf8");
+    assert.doesNotMatch(src, /--xhl-radius/);
+    for (const match of src.matchAll(/border-radius\s*:\s*([^;}"]+)/g)) {
+      const val = match[1].trim().replace(/\s*!important$/i, "").trim();
+      assert.equal(val, "0", `Non-zero border-radius "${match[0]}" in ${rel}`);
+    }
   }
 });

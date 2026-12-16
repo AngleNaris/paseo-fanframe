@@ -323,6 +323,8 @@ async function captureMarkdownMedia(page, theme) {
     reply.append(tail);
   }, {md: mediaMarkdown, tailHtml: richAlignmentTailHtml});
   await settle(page);
+  await page.evaluate(() => FF.updateFanframePrefs({sharpCorners: false}));
+  await settle(page);
   const check = await page.evaluate(() => {
     const host = reply.querySelector(".enrm-text");
     const paras = [...host.querySelectorAll(":scope > p")];
@@ -342,6 +344,7 @@ async function captureMarkdownMedia(page, theme) {
     const subUl = host.querySelector("ul ul");
     const subSubUl = host.querySelector("ul ul ul");
     const table = host.querySelector("table");
+    const tableWrap = table?.parentElement;
     const th = host.querySelector("thead th");
     const tr = host.querySelector("tbody tr");
     const hr = host.querySelector("hr");
@@ -359,7 +362,32 @@ async function captureMarkdownMedia(page, theme) {
     const centerB = beforeOf(pCenter2);
     const rightB = beforeOf(pRight2);
     const gridImgs = [...(pGrid?.querySelectorAll("img") || [])];
+    const zeroRadiusTargets = [
+      pInline?.querySelector("img"),
+      singleImg,
+      pGrid,
+      ...gridImgs,
+      fig,
+      fig?.querySelector("img"),
+      bq,
+      taskInput,
+      tableWrap,
+      table,
+      pre,
+      code,
+      kbd,
+      mark,
+    ];
+    const zeroRadius = zeroRadiusTargets.every(el => {
+      if (!el) return false;
+      const cs = getComputedStyle(el);
+      return cs.borderTopLeftRadius === "0px" &&
+        cs.borderTopRightRadius === "0px" &&
+        cs.borderBottomRightRadius === "0px" &&
+        cs.borderBottomLeftRadius === "0px";
+    });
     return {
+      zeroRadius,
       inlineImgNotMedia: !pInline.hasAttribute("data-xhl-media") && getComputedStyle(pInline.querySelector("img")).display === "inline",
       leftDivider: leftB.height === "5px" && leftB.marginLeft === "0px" && parseFloat(leftB.marginRight) > 30,
       centerDivider: pCenter2.dataset.xhlAlign === "center" && Math.abs(parseFloat(centerB.marginLeft) - parseFloat(centerB.marginRight)) < 1.5 && parseFloat(centerB.marginLeft) > 30,
@@ -394,6 +422,8 @@ async function captureMarkdownMedia(page, theme) {
     };
   });
   assert.ok(Object.values(check).every(Boolean), "Markdown/media check failed: " + JSON.stringify(check));
+  await page.evaluate(() => FF.updateFanframePrefs({sharpCorners: true}));
+  await settle(page);
   const height = await page.evaluate(() => Math.ceil(chat.getBoundingClientRect().height));
   await page.setViewportSize({width: 1080, height});
   await settle(page);
