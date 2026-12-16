@@ -127,10 +127,13 @@ async function scene(page,live,before,theme) {
     const strong = reply.querySelector(".enrm-text strong");
     const pStyle = p ? getComputedStyle(p) : null;
     const h2Style = h2 ? getComputedStyle(h2) : null;
+    const adjacentP = reply.querySelector(".enrm-text p[data-xhl-block] + p[data-xhl-block]");
+    const dividerStyle = adjacentP ? getComputedStyle(adjacentP, "::before") : null;
     const typography = {
       voice: chat.dataset.xhlVoice || null,
       scale: chat.dataset.xhlScale || null,
       hierarchy: chat.hasAttribute("data-xhl-hierarchy"),
+      dividers: chat.hasAttribute("data-xhl-dividers"),
       lamp: chat.hasAttribute("data-xhl-lamp"),
       pFont: pStyle ? pStyle.fontFamily : "",
       h2Font: h2Style ? h2Style.fontFamily : "",
@@ -141,6 +144,8 @@ async function scene(page,live,before,theme) {
       h2Tracking: h2Style ? h2Style.letterSpacing : "",
       strongTracking: strong ? getComputedStyle(strong).letterSpacing : "normal",
       pLeadingRatio: pStyle ? Math.round((parseFloat(pStyle.lineHeight) / parseFloat(pStyle.fontSize)) * 100) / 100 : 0,
+      dividerHeight: dividerStyle ? dividerStyle.height : "",
+      dividerBg: dividerStyle ? dividerStyle.backgroundImage : "",
       h2Size: h2Style ? parseFloat(h2Style.fontSize) : 0,
       h3Size: h3 ? parseFloat(getComputedStyle(h3).fontSize) : 0,
       pSize: pStyle ? parseFloat(pStyle.fontSize) : 0,
@@ -158,12 +163,14 @@ async function scene(page,live,before,theme) {
     for(const name of ["anchor","step","title","quote","bracket","number","cue"]) {
       assert.ok(info.channels.includes("xhl-"+name),"missing xhl-"+name+" in "+JSON.stringify(info.channels));
     }
-    assert.equal(info.typography.voice,"editorial");
+    assert.equal(info.typography.voice,"kaiti");
     assert.equal(info.typography.scale,"balanced");
     assert.equal(info.typography.hierarchy,true);
+    assert.equal(info.typography.dividers,true);
     assert.equal(info.typography.lamp,true);
-    assert.match(info.typography.pFont,/xhl-punctuation-serif/);
-    assert.match(info.typography.pFont,/xhl-apostrophe-serif/);
+    assert.match(info.typography.pFont,/xhl-punctuation(?!-serif)/);
+    assert.match(info.typography.pFont,/xhl-apostrophe(?!-serif)/);
+    assert.doesNotMatch(info.typography.pFont,/(?<!sans-)serif|Songti/i);
     assert.match(info.typography.h2Font,/xhl-punctuation(?!-serif)/);
     assert.match(info.typography.h2Font,/xhl-apostrophe(?!-serif)/);
     assert.match(info.typography.codeFont,/Consolas|monospace/i);
@@ -173,8 +180,10 @@ async function scene(page,live,before,theme) {
     assert.equal(info.typography.pLeadingRatio,1.8);
     assert.ok(info.typography.h2Size > info.typography.h3Size && info.typography.h3Size > info.typography.pSize);
     if (!live) {
-      assert.match(info.typography.bqFont,/xhl-punctuation(?!-serif)/);
-      assert.ok(info.typography.pSize > info.typography.bqSize);
+      assert.match(info.typography.bqFont,/Kaiti|KaiTi|STKaiti/i);
+      assert.equal(info.typography.bqSize, info.typography.pSize);
+      assert.equal(info.typography.dividerHeight, "5px");
+      assert.match(info.typography.dividerBg, /radial-gradient/);
     } else {
       assert.match(info.typography.thFont,/xhl-punctuation(?!-serif)/);
     }
@@ -483,7 +492,7 @@ async function settingsPlugin() {
 }
 
 async function captureSettings(browser,settingsCode) {
-  const page = await browser.newPage({offline:true,viewport:{width:920,height:820},deviceScaleFactor:2,colorScheme:"dark",reducedMotion:"reduce"});
+  const page = await browser.newPage({offline:true,viewport:{width:920,height:960},deviceScaleFactor:2,colorScheme:"dark",reducedMotion:"reduce"});
   try {
     await page.route("**/*",route=>route.request().url()===entry ? route.fulfill({contentType:"text/html",body:
       '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:28px 36px}</style></head><body><div id="settings-root" style="max-width:848px;margin:auto"></div></body></html>'}) : route.abort());
@@ -520,19 +529,25 @@ async function captureSettings(browser,settingsCode) {
     await page.locator('button[role="switch"][aria-label^="试用 xHighLight"]').click();
     await settle(page);
     assert.equal(await page.locator('select[aria-label="句阶与色彩预设"]').inputValue(),"hierarchy");
-    assert.equal(await page.locator('select[aria-label="字体声部对位"]').inputValue(),"editorial");
+    assert.equal(await page.locator('select[aria-label="字体声部（全黑体打底）"]').inputValue(),"kaiti");
+    assert.deepEqual(await page.locator('select[aria-label="字体声部（全黑体打底）"] option').evaluateAll(opts=>opts.map(o=>o.value)),["kaiti","sans","auto"]);
     assert.equal(await page.locator('select[aria-label="排版呼吸尺度"]').inputValue(),"balanced");
+    assert.equal(await page.locator('button[role="switch"][aria-label="段间居中渐隐细线"]').getAttribute("aria-checked"),"true");
+    await page.locator('button[role="switch"][aria-label="段间居中渐隐细线"]').click();
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightDividers),false);
+    await page.locator('button[role="switch"][aria-label="段间居中渐隐细线"]').click();
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightDividers),true);
     await page.locator('select[aria-label="排版呼吸尺度"]').selectOption("compact");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightScale),"compact");
     await page.locator('select[aria-label="排版呼吸尺度"]').selectOption("balanced");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightScale),"balanced");
     for (const width of [760, 920, 1280]) {
-      await page.setViewportSize({width,height:820});
+      await page.setViewportSize({width,height:960});
       await settle(page);
       const overflow = await page.evaluate(()=>document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.equal(overflow,0,"Unexpected horizontal overflow at "+width+"px");
     }
-    await page.setViewportSize({width:920,height:820});
+    await page.setViewportSize({width:920,height:960});
     await settle(page);
     const noOutlines = await page.evaluate(()=>{
       for (const el of document.querySelectorAll('[data-section^="正文阅读"] :is(button,select)')) {

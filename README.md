@@ -106,7 +106,7 @@ Every enhancement can be toggled independently in **Settings → Plugins → Fan
 | **Sharp Corners & Solid Overlays** | On | 0px corners, opaque popups, non-outline focus, square running spinner |
 | **Low-Saturation Markdown Palette** | On | Adaptive dark/light syntax colors for Markdown elements |
 | **3-Tier Prose Brightness Layering** | On | Clause-level OKLab luminance rhythm + bracket/number accents |
-| **Try xHighLight (`试用 xHighLight`)** | Off | Requires prose layering. Upgrades assistant replies on web and desktop with the bundled xHighLight v2.4 reader (`hierarchy` clause prosody, vermilion discourse `anchors`, `editorial` serif/sans voice counterpoint, `balanced` scale + block genre hierarchy, and zero-DOM sentence spotlight + persistent amber bookmark, all individually tunable). Turn it off to restore classic highlighting. |
+| **Try xHighLight (`试用 xHighLight`)** | Off | Requires prose layering. Upgrades assistant replies on web and desktop with the bundled xHighLight v2.4 reader (continuous `hierarchy` clause prosody, vermilion discourse `anchors`, unified sans prose with optional `kaiti` quote accents, `balanced` script-aware scale, block hierarchy + `dividers` paragraph hairlines, and zero-DOM sentence spotlight + persistent amber bookmark, all individually tunable). Turn it off to restore classic highlighting. |
 | **Restrained Micro-Motion** | On | Smooth color & disclosure transitions (`prefers-reduced-motion` aware) |
 | **Cross-Device File Pill (`传文件`)** | On | Chunked file & compressed image upload button in the composer track bar |
 | **3-Column Sidebar Nav Grid** | On | Compact 3-column grid for top sidebar navigation (desktop & mobile web) |

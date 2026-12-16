@@ -288,7 +288,7 @@ test("xHighLight is opt-in, applies v2.4 tuning switches and releases its chat c
   await page.evaluate(() => { window.release = FF.installFanframeWeb(); });
   assert.equal(await page.locator("[data-xhl-theme]").count(), 0);
   await page.evaluate(() => FF.updateFanframePrefs({ xhighlightTrial: true }));
-  await page.waitForSelector('[data-xhl-theme][data-xhl-voice="editorial"][data-xhl-scale="balanced"][data-xhl-hierarchy][data-xhl-lamp] [data-xhl-block]');
+  await page.waitForSelector('[data-xhl-theme][data-xhl-voice="kaiti"][data-xhl-scale="balanced"][data-xhl-hierarchy][data-xhl-dividers][data-xhl-lamp] [data-xhl-block]');
   assert.equal(await page.evaluate(() => {
     const scroll = document.querySelector('[data-testid="agent-chat-scroll"]');
     scroll.focus();
@@ -302,9 +302,10 @@ test("xHighLight is opt-in, applies v2.4 tuning switches and releases its chat c
     xhighlightVoice: "sans",
     xhighlightScale: "compact",
     xhighlightBlockHierarchy: false,
+    xhighlightDividers: false,
     xhighlightLamp: false,
   }));
-  await page.waitForSelector('[data-xhl-theme][data-xhl-voice="sans"][data-xhl-scale="compact"]:not([data-xhl-hierarchy]):not([data-xhl-lamp])');
+  await page.waitForSelector('[data-xhl-theme][data-xhl-voice="sans"][data-xhl-scale="compact"]:not([data-xhl-hierarchy]):not([data-xhl-dividers]):not([data-xhl-lamp])');
   assert.equal(await page.evaluate(() => !CSS.highlights.get("xhl-anchor")?.size), true);
   assert.equal(await page.evaluate(() => document.querySelector('[data-testid="agent-chat-scroll"]').hasAttribute("tabindex")), false);
   await page.evaluate(() => FF.updateFanframePrefs({ proseLayering: false }));

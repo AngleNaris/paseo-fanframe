@@ -30,10 +30,9 @@ const XHIGHLIGHT_PRESET_OPTIONS: readonly { label: string; value: FanframeXHighl
 ];
 
 const XHIGHLIGHT_VOICE_OPTIONS: readonly { label: string; value: FanframeXHighlightVoice }[] = [
-  { label: "宋黑对位（推荐 · 黑体标题表格 + 宋体正文）", value: "editorial" },
+  { label: "楷体引文点缀（推荐 · 黑体正文 + 楷体引文）", value: "kaiti" },
+  { label: "全黑体统一（标题 / 正文 / 表格 / 引文）", value: "sans" },
   { label: "跟随宿主默认字族", value: "auto" },
-  { label: "宋体长读（数据表保持黑体）", value: "serif" },
-  { label: "黑体通读（引用块切换衬线）", value: "sans" },
 ];
 
 const XHIGHLIGHT_SCALE_OPTIONS: readonly { label: string; value: FanframeXHighlightScale }[] = [
@@ -297,7 +296,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="试用 xHighLight（仅助手回复，关闭恢复经典染色）"
-            hint="启用句阶主从、朱墨领起、宋黑对位、块级体裁尺度与句级驻留提灯；开启后在下方展开微调项。"
+            hint="启用连续句阶主从、朱墨领起、黑体打底与楷体引文点缀、段间渐隐细线与句级驻留提灯；开启后在下方展开微调项。"
             value={prefs.xhighlightTrial}
             disabled={!isWeb || !prefs.proseLayering}
             onValueChange={(value) => {
@@ -316,8 +315,8 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
                 }}
               />
               <SettingsSelect
-                label="字体声部对位"
-                hint="匹配衬线标点与比例西文撇号，默认不附加额外字距。"
+                label="字体声部（全黑体打底）"
+                hint="标题、正文、列表与表格统一干净黑体；楷体点缀仅作用于引文块与图注，零额外字距。"
                 value={prefs.xhighlightVoice}
                 options={XHIGHLIGHT_VOICE_OPTIONS}
                 disabled={!isWeb || !prefs.proseLayering}
@@ -345,11 +344,20 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
               />
               <SettingsSwitch
                 label="块级体裁层级"
-                hint="启用 H1–H6 非对称章节留白、章首导语、降阶引用、紧凑列表与等宽数字表格。"
+                hint="启用 H1–H6 非对称章节留白、章首导语、引文与表格对称块距、紧凑列表与等宽数字表格。"
                 value={prefs.xhighlightBlockHierarchy}
                 disabled={!isWeb || !prefs.proseLayering}
                 onValueChange={(value) => {
                   setPrefs(updateFanframePrefs({ xhighlightBlockHierarchy: value }));
+                }}
+              />
+              <SettingsSwitch
+                label="段间居中渐隐细线"
+                hint="仅在相邻正文段落（p + p）之间绘制零 DOM 渐隐双翼细线与微圆节点，不进入复制选区。"
+                value={prefs.xhighlightDividers}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightDividers: value }));
                 }}
               />
               <SettingsSwitch

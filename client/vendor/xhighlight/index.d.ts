@@ -1,7 +1,7 @@
 export type Preset = "raw" | "structure" | "numbers" | "two-tone" | "classic" | "adaptive-v2" | "adaptive" | "hierarchy";
 export type ComfortPreset = "off" | "reading" | "all";
 export type Scale = "auto" | "compact" | "balanced" | "relaxed";
-export type Voice = "auto" | "sans" | "serif" | "editorial";
+export type Voice = "auto" | "sans" | "kaiti";
 export interface Rules {
   structure: "on" | "off";
   numbers: "off" | "unit" | "classic";
@@ -13,6 +13,7 @@ export interface Rules {
 export interface Comfort {
   type: boolean;
   hierarchy: boolean;
+  dividers: boolean;
   spacing: boolean;
   trim: boolean;
   /** Split single-text-node paragraphs at safe stops. Leave off for framework-owned DOM. */
