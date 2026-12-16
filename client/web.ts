@@ -1250,7 +1250,7 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
       ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
     const xhlLinkedSingleMedia = "p:has(> span:only-child > a:only-child > img:only-child)";
     parts.push(`
-/* Bridge xHighLight v2.4 unified sans + Kaiti quote accent, zero tracking, script-aware leading, NightGarden sharp-corner ornaments, alignment-aware numbered paragraph dividers, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
+/* Bridge xHighLight v2.4 unified sans + Kaiti quote accent, zero tracking, script-aware leading, solid 1px alignment-axis geometry with vertical indent guides, pure-color 1px paragraph dividers, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
 html[${PROSE_MODE_ATTR}],
 ${xhlRoot} {
   --xhl-ink: var(--ff-prose-ink);
@@ -1262,19 +1262,11 @@ ${xhlRoot} {
   --xhl-rule: var(--ff-prose-rule);
   --xhl-line-strong: color-mix(in srgb, var(--ff-prose-ink) 27%, transparent);
   --xhl-caption: var(--ff-prose-muted);
-  --xhl-div-line: color-mix(in srgb, var(--ff-prose-ink) 32%, transparent);
-  --xhl-div-dot: color-mix(in srgb, var(--ff-prose-ink) 66%, transparent);
-  --xhl-orn-num: color-mix(in srgb, var(--ff-prose-ink) 68%, transparent);
-  --xhl-orn-line: color-mix(in srgb, var(--ff-prose-ink) 28%, transparent);
-  --xhl-orn-corner: color-mix(in srgb, var(--ff-prose-ink) 42%, transparent);
-  --xhl-code-accent: color-mix(in srgb, var(--ff-prose-ink) 52%, transparent);
+  --xhl-div-line: color-mix(in srgb, var(--ff-prose-ink) 23%, transparent);
+  --xhl-div-dot: color-mix(in srgb, var(--ff-prose-ink) 52%, transparent);
+  --xhl-orn-line: color-mix(in srgb, var(--ff-prose-ink) 25%, transparent);
+  --xhl-orn-corner: color-mix(in srgb, var(--ff-prose-ink) 36%, transparent);
   --xhl-row-alt: color-mix(in srgb, var(--ff-prose-ink) 2.6%, transparent);
-}
-${xhlRoot}:is([data-xhl-hierarchy], [data-xhl-dividers]) :is([data-testid="assistant-message"], [data-testid="fanframe-rich-message"]) {
-  counter-reset: xhl-sec 0 xhl-para 0;
-}
-${xhlRoot}[data-xhl-dividers] ${xhlScope} {
-  counter-reset: xhl-para 0;
 }
 ::highlight(paseo-fanframe-cycle-mid) {
   color: var(--ff-tier-mid);
@@ -1287,8 +1279,8 @@ ${xhlRoot}[data-xhl-dividers] ${xhlScope} {
   ::highlight(paseo-fanframe-cycle-soft) {
     color: CanvasText;
   }
-  ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} [data-paseo-markdown-tag="pre"] {
-    background-image: none !important;
+  ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} [data-paseo-markdown-tag="pre"]::after {
+    display: none !important;
   }
 }
 ${xhlRoot}:focus,
@@ -1308,10 +1300,10 @@ ${xhlReply} p[data-xhl-block][data-xhl-type] {
   letter-spacing: var(--xhl-tracking, normal);
 }
 ${xhlReply} p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):not(:last-child) {
-  margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1.24em)) !important;
+  margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) !important;
 }
 ${xhlRoot}[data-xhl-dividers] ${xhlScope} p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):not(:empty):has(+ p[data-xhl-block]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):not(:empty):not(:where(blockquote *, li *, td *, th *, dd *, [data-xhl-ignore], [data-xhl-ignore] *))) {
-  margin-bottom: var(--xhl-divider-gap, calc(var(--xhl-gap, var(--xhl-auto-gap, 1.24em)) * 0.74)) !important;
+  margin-bottom: var(--xhl-divider-gap, calc(var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) * 0.64)) !important;
 }
 ${xhlRoot}[data-xhl-dividers] ${xhlScope} ${xhlLinkedSingleMedia}[data-xhl-block]::before,
 ${xhlRoot}[data-xhl-dividers] ${xhlScope} ${xhlLinkedSingleMedia}[data-xhl-block] + p[data-xhl-block]::before {
@@ -1349,7 +1341,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h1${xhlSafe} {
   letter-spacing: normal;
   text-wrap: balance;
   margin-top: 0 !important;
-  margin-bottom: 0.95em !important;
+  margin-bottom: 1.05em !important;
   padding-bottom: 0.42em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h2${xhlSafe} {
@@ -1358,8 +1350,8 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h2${xhlSafe} {
   line-height: 1.4 !important;
   letter-spacing: normal;
   text-wrap: balance;
-  margin-top: var(--xhl-section-gap, 1.9em) !important;
-  margin-bottom: 0.82em !important;
+  margin-top: var(--xhl-section-gap, 2.2em) !important;
+  margin-bottom: 0.88em !important;
   padding-bottom: 0.34em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h3${xhlSafe} {
@@ -1368,8 +1360,8 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h3${xhlSafe} {
   line-height: 1.45 !important;
   letter-spacing: normal;
   text-wrap: balance;
-  margin-top: calc(var(--xhl-section-gap, 1.9em) * 0.78) !important;
-  margin-bottom: 0.56em !important;
+  margin-top: calc(var(--xhl-section-gap, 2.2em) * 0.76) !important;
+  margin-bottom: 0.58em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h4, h5, h6)${xhlSafe} {
   font-size: var(--ff-xhl-base, 17px) !important;
@@ -1377,7 +1369,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h4, h5, h6)${xhlSafe} {
   line-height: 1.5 !important;
   letter-spacing: normal;
   text-wrap: balance;
-  margin-top: 1.25em !important;
+  margin-top: 1.35em !important;
   margin-bottom: 0.44em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) ${xhlScope} h1${xhlSafe},
@@ -1400,23 +1392,25 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h1, h2, h3) + :is(h2, h3, h4)${xh
   margin-top: 0.6em !important;
 }
 ${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):is(h1 + p, [data-xhl-lead]) {
+  box-sizing: border-box !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 1.035) !important;
   line-height: var(--xhl-lead-leading, 1.75) !important;
-  padding-inline-start: 0.92em !important;
+  padding-inline-start: 0.95em !important;
   border-inline-start: 1px solid var(--xhl-orn-line) !important;
 }
 ${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):is(h1 + p, [data-xhl-lead]):is([data-xhl-latin], :lang(en)) {
   line-height: var(--xhl-lead-leading, 1.5) !important;
 }
 ${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):is(h1 + p, [data-xhl-lead]):not(:last-child) {
-  margin-bottom: calc(var(--xhl-gap, var(--xhl-auto-gap, 1.24em)) * 1.08) !important;
+  margin-bottom: calc(var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) * 1.05) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe} {
+  position: relative !important;
   box-sizing: border-box !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 0.95) !important;
   line-height: 1.8 !important;
-  margin: 1.35em 0 !important;
-  padding: 0.76em 1.15em !important;
+  margin: 1.45em 0 !important;
+  padding: 0.78em 1.15em !important;
   border-inline-start-width: 2px !important;
   border-left-width: 2px !important;
   border-radius: 0 !important;
@@ -1515,42 +1509,20 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} figure:has(> :is(img, picture, video,
   margin-top: 0.05em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(ul, ol)${xhlSafe} {
-  margin-top: 0.35em !important;
-  padding-inline-start: 1.55em !important;
+  box-sizing: border-box !important;
+  margin-top: 0.5em !important;
+  padding-inline-start: 1.65em !important;
+  border-inline-start: 1px solid var(--xhl-orn-line) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(ul, ol)${xhlSafe}:not(:last-child) {
-  margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1.24em)) !important;
+  margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul${xhlSafe} {
   list-style: none !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(ol:not([start]), ol[start="1"])${xhlSafe} {
-  list-style: none !important;
-  counter-reset: xhl-ol 0;
-  padding-inline-start: 2.15em !important;
-}
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ol[start="1"] > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe} {
-  position: relative;
-  counter-increment: xhl-ol 1;
-}
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ol[start="1"] > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe}::before {
-  content: counter(xhl-ol, decimal-leading-zero);
-  position: absolute;
-  inset-inline-start: -2.15em;
-  inset-block-start: calc((var(--xhl-list-leading, var(--xhl-auto-list, 1.7)) - 1.15) * 0.5em + 1px);
-  inline-size: 1.65em;
-  font-family: var(--xhl-mono, var(--xhl-mono-stack));
-  font-size: 0.78em;
-  font-weight: 600;
-  line-height: 1.45;
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-  padding-inline-end: 0.36em;
-  border-inline-end: 1px solid var(--xhl-orn-line);
-  color: ${prefs.markdownPalette ? "var(--ff-md-ol-marker)" : "var(--xhl-orn-num)"};
-  pointer-events: none;
-  user-select: none;
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ol${xhlSafe} {
+  list-style-type: decimal !important;
+  padding-inline-start: 2.05em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe}::before {
   background-color: ${prefs.markdownPalette ? "var(--ff-md-ul-marker)" : "var(--xhl-div-dot)"};
@@ -1562,12 +1534,9 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul ul > li:not(:where(:has(> input[ty
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul ul ul > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe}::before {
   background-color: ${prefs.markdownPalette ? "var(--ff-md-ul-marker)" : "var(--xhl-div-dot)"};
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ol:not([start]) > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe}::before {
-  color: ${prefs.markdownPalette ? "var(--ff-md-ol-marker)" : "var(--xhl-orn-num)"};
-}
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} li > :is(ul, ol)${xhlSafe} {
-  margin-top: 0.42em !important;
-  margin-bottom: 0.14em !important;
+  margin-top: 0.48em !important;
+  margin-bottom: 0.2em !important;
   border-inline-start: 1px solid var(--xhl-orn-line) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li:has(> input[type="checkbox"]), li:has(> span > input[type="checkbox"]), li:has(> p > input[type="checkbox"]), li.task-list-item)${xhlSafe} {
@@ -1579,7 +1548,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li:has(> input[type="checkbox"]),
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li > input[type="checkbox"], li > span > input[type="checkbox"], li > p > input[type="checkbox"])${xhlSafe} {
   width: 0.94em !important;
   height: 0.94em !important;
-  margin: 0 0.46em 0 -1.4em !important;
+  margin: 0 0.48em 0 -1.18em !important;
   vertical-align: -0.11em !important;
   border-radius: 0 !important;
   accent-color: var(--xhl-bracket, var(--xhl-b)) !important;
@@ -1588,29 +1557,40 @@ ${xhlReply} li[data-xhl-block][data-xhl-hierarchy] {
   line-height: var(--xhl-list-leading, var(--xhl-auto-list, 1.7)) !important;
 }
 ${xhlReply} li[data-xhl-block][data-xhl-hierarchy] + li[data-xhl-block][data-xhl-hierarchy] {
-  margin-top: var(--xhl-list-gap, 0.54em) !important;
+  margin-top: var(--xhl-list-gap, 0.58em) !important;
   margin-bottom: 0 !important;
 }
 ${xhlReply} li[data-xhl-block][data-xhl-hierarchy]::marker {
   font-variant-numeric: tabular-nums;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} dl${xhlSafe} {
+  box-sizing: border-box !important;
+  margin-top: 0 !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} dl${xhlSafe}:not(:last-child) {
+  margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) !important;
 }
 ${xhlReply} dt[data-xhl-block][data-xhl-hierarchy] {
   font-size: calc(var(--ff-xhl-base, 17px) * 0.96) !important;
   font-weight: 600 !important;
   line-height: 1.55 !important;
   letter-spacing: normal;
-  margin-bottom: 0.22em !important;
+  margin-bottom: 0.26em !important;
 }
 ${xhlReply} dt[data-xhl-block][data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) {
   line-height: 1.4 !important;
 }
 ${xhlReply} dd[data-xhl-block][data-xhl-hierarchy] {
+  box-sizing: border-box !important;
   line-height: var(--xhl-list-leading, var(--xhl-auto-list, 1.7)) !important;
+  margin-inline-start: 0 !important;
+  padding-inline-start: 1.15em !important;
+  border-inline-start: 1px solid var(--xhl-orn-line) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > div:has(> table),
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > div:has(> [data-paseo-markdown-tag="pre"]),
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(table:not(div > table), pre, .table-wrap)${xhlSafe} {
-  margin: 1.25em 0 !important;
+  margin: 1.45em 0 !important;
   border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} div > table${xhlSafe} {
@@ -1620,8 +1600,8 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} table${xhlSafe} {
   width: 100% !important;
   border-collapse: collapse !important;
   border-spacing: 0 !important;
-  border-top: 2px solid var(--xhl-line-strong) !important;
-  border-bottom: 1.5px solid var(--xhl-line-strong) !important;
+  border-top: 1px solid var(--xhl-line-strong) !important;
+  border-bottom: 1px solid var(--xhl-line-strong) !important;
   border-left: 0 !important;
   border-right: 0 !important;
   border-radius: 0 !important;
@@ -1647,28 +1627,29 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} thead th${xhlSafe} {
   border-bottom-color: var(--xhl-line-strong) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} tbody tr:last-child :is(th, td)${xhlSafe} {
-  border-bottom: 1.5px solid var(--xhl-line-strong) !important;
+  border-bottom: 1px solid var(--xhl-line-strong) !important;
 }
 ${xhlReply} th[data-xhl-block][data-xhl-hierarchy] {
   font-weight: 600 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} [data-paseo-markdown-tag="pre"],
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} pre${xhlSafe} {
+  position: relative !important;
   box-sizing: border-box !important;
-  padding: 0.9em 1.12em !important;
+  padding: 0.92em 1.12em !important;
   border: 1px solid var(--xhl-rule, var(--xhl-rule-ink)) !important;
-  border-inline-start: 2px solid var(--xhl-code-accent) !important;
   border-radius: 0 !important;
-  background-repeat: no-repeat !important;
-  background-image:
-    linear-gradient(var(--xhl-orn-corner), var(--xhl-orn-corner)),
-    linear-gradient(var(--xhl-orn-corner), var(--xhl-orn-corner)),
-    linear-gradient(var(--xhl-orn-corner), var(--xhl-orn-corner)),
-    linear-gradient(var(--xhl-orn-corner), var(--xhl-orn-corner)),
-    linear-gradient(var(--xhl-orn-corner), var(--xhl-orn-corner)),
-    linear-gradient(var(--xhl-orn-corner), var(--xhl-orn-corner)) !important;
-  background-size: 10px 1px, 10px 1px, 11px 1px, 1px 11px, 11px 1px, 1px 11px !important;
-  background-position: left top, left bottom, right top, right top, right bottom, right bottom !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} [data-paseo-markdown-tag="pre"]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-end: -1px;
+  inline-size: 10px;
+  block-size: 10px;
+  border-block-start: 1px solid var(--xhl-orn-corner);
+  border-inline-end: 1px solid var(--xhl-orn-corner);
+  pointer-events: none;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :not(pre) > code${xhlSafe} {
   font-size: 0.875em !important;
@@ -1693,15 +1674,16 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} hr${xhlSafe} {
   border: 0 !important;
   height: 1px !important;
   width: 100% !important;
-  margin: 1.9em auto 1.9em 0 !important;
-  background: linear-gradient(90deg, transparent, var(--xhl-line-strong) 18%, var(--xhl-line-strong) 82%, transparent) !important;
+  margin: 2em auto 2em 0 !important;
+  background-color: var(--xhl-line-strong) !important;
+  background-image: none !important;
 }
 ${xhlRoot}[data-xhl-hierarchy][data-xhl-align="center"] ${xhlScope} hr${xhlSafe} {
   margin-left: auto !important;
   margin-right: auto !important;
 }
 ${xhlRoot}[data-xhl-hierarchy][data-xhl-align="right"] ${xhlScope} hr${xhlSafe} {
-  margin: 1.9em 0 1.9em auto !important;
+  margin: 2em 0 2em auto !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(del, s, strike)${xhlSafe} {
   text-decoration-line: line-through !important;
@@ -1743,7 +1725,8 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(sup > a:any-link, a[role="doc-not
   text-decoration-line: underline !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(.footnotes, [role="doc-endnotes"], [data-footnotes])${xhlSafe} {
-  margin-top: 1.95em !important;
+  box-sizing: border-box !important;
+  margin-top: 2em !important;
   padding-top: 0.92em !important;
   border-top: 1px solid var(--xhl-rule, var(--xhl-rule-ink)) !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 0.875) !important;
