@@ -105,7 +105,8 @@ Every enhancement can be toggled independently in **Settings → Plugins → Fan
 | :--- | :---: | :--- |
 | **Sharp Corners & Solid Overlays** | On | 0px corners, opaque popups, non-outline focus, square running spinner |
 | **Low-Saturation Markdown Palette** | On | Adaptive dark/light syntax colors for Markdown elements |
-| **3-Tier Prose Brightness Layering** | On | Clause-level OKLab luminance rhythm + bracket/number accents |
+| **Eye-Comfort Reading Background (`舒适阅读背景色`)** | Auto | Six low-glare calibrated surfaces (`Paper Mist #F3F5F8`, `Warm Parchment #F4EFE6`, `Sage Mist #E7EFE9`, `Night Ink #211F1D`, `Navy Ink #171E26`, `Pure Black #000000`) usable under both dark and light themes |
+| **3-Tier Prose Brightness Layering** | On | Paragraph- & sentence-group cyclic OKLab luminance rhythm (`~12:1 → 6:1 → 3.5:1`) + bracket/number accents |
 | **Try xHighLight (`试用 xHighLight`)** | Off | Requires prose layering. Upgrades assistant replies on web and desktop with the bundled xHighLight v2.4 reader (continuous `hierarchy` clause prosody, vermilion discourse `anchors`, unified sans prose with optional `kaiti` quote accents, `balanced` script-aware scale, block hierarchy + mixed media layout & restrained Markdown styling + alignment-aware `dividers` paragraph hairlines, and zero-DOM sentence spotlight + persistent amber bookmark, all individually tunable). Turn it off to restore classic highlighting. |
 | **Restrained Micro-Motion** | On | Smooth color & disclosure transitions (`prefers-reduced-motion` aware) |
 | **Cross-Device File Pill (`传文件`)** | On | Chunked file & compressed image upload button in the composer track bar |

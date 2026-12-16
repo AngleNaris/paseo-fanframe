@@ -11,6 +11,8 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { mediaAccessSettings } from "../shared/media";
 import {
+  FANFRAME_COMFORT_BG_SPECS,
+  type FanframeComfortBg,
   type FanframePrefs,
   type FanframeXHighlightPreset,
   type FanframeXHighlightScale,
@@ -20,6 +22,16 @@ import {
   syncFanframeThemeMode,
   updateFanframePrefs,
 } from "./web";
+
+const COMFORT_BG_OPTIONS: readonly { label: string; value: FanframeComfortBg }[] = [
+  { label: "跟随当前主题（默认 · 深浅自适应）", value: "auto" },
+  { label: FANFRAME_COMFORT_BG_SPECS.paper.label, value: "paper" },
+  { label: FANFRAME_COMFORT_BG_SPECS.parchment.label, value: "parchment" },
+  { label: FANFRAME_COMFORT_BG_SPECS.sage.label, value: "sage" },
+  { label: FANFRAME_COMFORT_BG_SPECS.night.label, value: "night" },
+  { label: FANFRAME_COMFORT_BG_SPECS.navy.label, value: "navy" },
+  { label: FANFRAME_COMFORT_BG_SPECS.oled.label, value: "oled" },
+];
 
 const XHIGHLIGHT_PRESET_OPTIONS: readonly { label: string; value: FanframeXHighlightPreset }[] = [
   { label: "主从层级（推荐 · 句首重锚 + 句内递进降阶）", value: "hierarchy" },
@@ -286,8 +298,19 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
 
       <SettingsSection title="正文阅读与排版层级 · Prose & xHighLight">
         <SettingsCard>
+          <SettingsSelect
+            label="舒适阅读背景色"
+            hint="精选低眩光护眼底色（纸白 / 暖纸羊皮 / 浅灰松绿 / 曜石夜墨 / 深海蓝墨 / 静谧纯黑），深浅主题下均可切换并联动正文墨色。"
+            value={prefs.comfortBg}
+            options={COMFORT_BG_OPTIONS}
+            disabled={!isWeb}
+            onValueChange={(value) => {
+              setPrefs(updateFanframePrefs({ comfortBg: value }));
+            }}
+          />
           <SettingsSwitch
             label="正文三档亮度分层"
+            hint="按段落与句群推进三阶循环明暗节奏，随所选护眼底色自适应保持清晰层次。"
             value={prefs.proseLayering}
             disabled={!isWeb}
             onValueChange={(value) => {

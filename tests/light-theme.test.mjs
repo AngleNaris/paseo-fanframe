@@ -9,10 +9,12 @@ async function loadWebHelpers() {
   const output = await build({
     stdin: {
       contents: `export {
+        FANFRAME_COMFORT_BG_SPECS,
         parseOpaqueColorLuminance,
         isDarkColor,
         detectDarkModeFromClassList,
         resolveDarkModeFromSignals,
+        resolveProsePolarity,
         syncFanframeThemeMode,
         readFanframePrefs,
       } from "./client/web";`,
@@ -60,6 +62,7 @@ test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning an
       const prefs = web.readFanframePrefs();
       assert.equal(prefs.xhighlightTrial, expected);
       assert.equal(prefs.proseLayering, enabled);
+      assert.equal(prefs.comfortBg, "auto");
       assert.equal(prefs.xhighlightPreset, "hierarchy");
       assert.equal(prefs.xhighlightAnchors, true);
       assert.equal(prefs.xhighlightBlockHierarchy, true);
@@ -74,6 +77,7 @@ test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning an
       localStorage: {
         getItem: () =>
           JSON.stringify({
+            comfortBg: "neon-magenta",
             xhighlightTrial: true,
             xhighlightPreset: "unknown-preset",
             xhighlightScale: "giant",
@@ -87,6 +91,7 @@ test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning an
       },
     };
     const sanitized = web.readFanframePrefs();
+    assert.equal(sanitized.comfortBg, "auto");
     assert.equal(sanitized.xhighlightTrial, true);
     assert.equal(sanitized.xhighlightPreset, "hierarchy");
     assert.equal(sanitized.xhighlightScale, "balanced");
@@ -96,6 +101,33 @@ test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning an
     assert.equal(sanitized.xhighlightDividers, false);
     assert.equal(sanitized.xhighlightCues, false);
     assert.equal(sanitized.xhighlightLamp, false);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});
+
+test("comfortBg presets preserve valid eye-care palettes and resolve reading polarity across dark and light host themes", () => {
+  const prevWindow = globalThis.window;
+  try {
+    assert.equal(web.resolveProsePolarity("auto", true), "dark");
+    assert.equal(web.resolveProsePolarity("auto", false), "light");
+    for (const id of ["paper", "parchment", "sage"]) {
+      globalThis.window = { localStorage: { getItem: () => JSON.stringify({ comfortBg: id }) } };
+      assert.equal(web.readFanframePrefs().comfortBg, id);
+      assert.equal(web.resolveProsePolarity(id, true), "light");
+      assert.equal(web.resolveProsePolarity(id, false), "light");
+      assert.equal(web.isDarkColor(web.FANFRAME_COMFORT_BG_SPECS[id].bg), false);
+      assert.equal(web.isDarkColor(web.FANFRAME_COMFORT_BG_SPECS[id].ink), true);
+    }
+    for (const id of ["night", "navy", "oled"]) {
+      globalThis.window = { localStorage: { getItem: () => JSON.stringify({ comfortBg: id }) } };
+      assert.equal(web.readFanframePrefs().comfortBg, id);
+      assert.equal(web.resolveProsePolarity(id, true), "dark");
+      assert.equal(web.resolveProsePolarity(id, false), "dark");
+      assert.equal(web.isDarkColor(web.FANFRAME_COMFORT_BG_SPECS[id].bg), true);
+      assert.equal(web.isDarkColor(web.FANFRAME_COMFORT_BG_SPECS[id].ink), false);
+    }
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;

@@ -165,6 +165,8 @@ async function scene(page,live,before,theme) {
     for(const name of ["anchor","step","title","quote","bracket","number","cue"]) {
       assert.ok(info.channels.includes("xhl-"+name),"missing xhl-"+name+" in "+JSON.stringify(info.channels));
     }
+    assert.ok(info.channels.includes("paseo-fanframe-cycle-mid"), "missing cycle-mid in " + JSON.stringify(info.channels));
+    assert.ok(info.channels.includes("paseo-fanframe-cycle-soft"), "missing cycle-soft in " + JSON.stringify(info.channels));
     assert.equal(info.typography.voice,"kaiti");
     assert.equal(info.typography.scale,"balanced");
     assert.equal(info.typography.hierarchy,true);
@@ -707,6 +709,18 @@ async function captureSettings(browser,settingsCode) {
       root.render(window.__hostReact.createElement(FFS.FanframeSettings,{theme:{colors:c},layout:{compact:false}}));
     });
     await settle(page);
+    assert.equal(await page.locator('select[aria-label="舒适阅读背景色"]').inputValue(),"auto");
+    assert.deepEqual(
+      await page.locator('select[aria-label="舒适阅读背景色"] option').evaluateAll(opts=>opts.map(o=>o.value)),
+      ["auto","paper","parchment","sage","night","navy","oled"],
+    );
+    await page.locator('select[aria-label="舒适阅读背景色"]').selectOption("parchment");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().comfortBg),"parchment");
+    assert.equal(await page.evaluate(()=>document.documentElement.getAttribute("data-fanframe-bg")),"parchment");
+    assert.equal(await page.evaluate(()=>document.documentElement.getAttribute("data-fanframe-prose-mode")),"light");
+    await page.locator('select[aria-label="舒适阅读背景色"]').selectOption("auto");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().comfortBg),"auto");
+    assert.equal(await page.evaluate(()=>document.documentElement.getAttribute("data-fanframe-bg")),null);
     assert.equal(await page.locator('select[aria-label="句阶与色彩预设"]').count(),0);
     await page.locator('button[role="switch"][aria-label^="试用 xHighLight"]').click();
     await settle(page);
@@ -724,12 +738,12 @@ async function captureSettings(browser,settingsCode) {
     await page.locator('select[aria-label="排版呼吸尺度"]').selectOption("balanced");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightScale),"balanced");
     for (const width of [760, 920, 1280]) {
-      await page.setViewportSize({width,height:960});
+      await page.setViewportSize({width,height:1080});
       await settle(page);
       const overflow = await page.evaluate(()=>document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.equal(overflow,0,"Unexpected horizontal overflow at "+width+"px");
     }
-    await page.setViewportSize({width:920,height:960});
+    await page.setViewportSize({width:920,height:1080});
     await settle(page);
     const noOutlines = await page.evaluate(()=>{
       for (const el of document.querySelectorAll('[data-section^="正文阅读"] :is(button,select)')) {
@@ -750,6 +764,158 @@ async function captureSettings(browser,settingsCode) {
   }
 }
 
+async function captureComfortBackgrounds(browser, afterBundle) {
+  const cases = [
+    { id: "paper",     hostTheme: "light", title: "柔雾纸白 · #F3F5F8（浅色宿主）" },
+    { id: "parchment", hostTheme: "dark",  title: "暖纸羊皮 · #F4EFE6（深色宿主跨主题）" },
+    { id: "sage",      hostTheme: "dark",  title: "浅灰松绿 · #E7EFE9（深色宿主跨主题）" },
+    { id: "night",     hostTheme: "dark",  title: "曜石夜墨 · #211F1D（深色宿主）" },
+    { id: "navy",      hostTheme: "light", title: "深海蓝墨 · #171E26（浅色宿主跨主题）" },
+    { id: "oled",      hostTheme: "light", title: "静谧纯黑 · #000000（浅色宿主跨主题）" },
+  ];
+  const sample = [
+    "## 夜班阅读底色与三阶循环分段亮度",
+    "核心原则：第一大段保持首档清亮主墨，让视线落点一眼锁定章节主干与《沿线小站志》第 12 章。紧接着第二句群自动退入中档温润墨色（跨度约两倍对比阶差），连续扫读长文不再刺眼。第三句群继续沉入柔和次级墨色，读完三拍后下一句自然回弹至首档主墨，整段呼吸层次一眼可辨且干净不脏。",
+    "第二自然段承接上文循环相位回到首档清亮主墨，相邻大块段落之间既有左起轴渐隐细线分隔，也有清晰的明暗交替节拍。",
+    "第三自然段退入第二档温润中墨，在收束前核对 `12 ms` 采样窗口与[巡检清单](https://example.org/check)并保持清晰可读。",
+    "第四自然段沉入第三档柔和次级墨色，读完自动衔接下一轮首档主墨，长篇多段回复不再连成灰白一片。",
+    "> 值班附记：引文块保持 2px 左线与楷体点缀，深浅宿主主题下均可直接切换六套护眼底色。",
+    "~~~ts\nconst comfort = { preset: \"eye-care\", tiers: [100, 70, 50] };\n~~~",
+  ].join("\n\n");
+
+  const panels = [];
+  for (const item of cases) {
+    const { page, errors } = await open(browser, afterBundle, item.hostTheme, false);
+    try {
+      await page.evaluate(({ id, md }) => {
+        FF.updateFanframePrefs({ comfortBg: id, xhighlightTrial: true });
+        renderMessage(md, false);
+      }, { id: item.id, md: sample });
+      await settle(page);
+
+      const audit = await page.evaluate((id) => {
+        const spec = FF.FANFRAME_COMFORT_BG_SPECS[id];
+        const cv = document.createElement("canvas");
+        cv.width = 1;
+        cv.height = 1;
+        const ctx = cv.getContext("2d", { willReadFrequently: true });
+        const toSrgb = computedColor => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = "#000000";
+          ctx.fillStyle = computedColor;
+          ctx.fillRect(0, 0, 1, 1);
+          const d = ctx.getImageData(0, 0, 1, 1).data;
+          return [d[0], d[1], d[2]];
+        };
+        const lin = c => {
+          const v = c / 255;
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        };
+        const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+        const ratio = (a, b) => {
+          const l1 = lum(a), l2 = lum(b);
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        };
+        const probeColor = cssColor => {
+          const el = document.createElement("span");
+          el.style.color = cssColor;
+          chat.append(el);
+          const rgb = toSrgb(getComputedStyle(el).color);
+          el.remove();
+          return rgb;
+        };
+        const bgRgb = toSrgb(getComputedStyle(chat).backgroundColor);
+        const t1Rgb = probeColor("var(--ff-prose-ink)");
+        const t2Rgb = probeColor("var(--ff-tier-mid)");
+        const t3Rgb = probeColor("var(--ff-tier-soft)");
+        const c1 = ratio(t1Rgb, bgRgb);
+        const c2 = ratio(t2Rgb, bgRgb);
+        const c3 = ratio(t3Rgb, bgRgb);
+        const expectedBg = probeColor(spec.bg);
+        return {
+          hostMode: document.documentElement.getAttribute("data-fanframe-mode"),
+          proseMode: document.documentElement.getAttribute("data-fanframe-prose-mode"),
+          xhlTheme: chat.getAttribute("data-xhl-theme"),
+          expectedPolarity: spec.polarity,
+          bgMatch: bgRgb.every((v, idx) => Math.abs(v - expectedBg[idx]) <= 1),
+          hasMid: (CSS.highlights.get("paseo-fanframe-cycle-mid")?.size ?? 0) >= 2,
+          hasSoft: (CSS.highlights.get("paseo-fanframe-cycle-soft")?.size ?? 0) >= 2,
+          c1: Math.round(c1 * 100) / 100,
+          c2: Math.round(c2 * 100) / 100,
+          c3: Math.round(c3 * 100) / 100,
+        };
+      }, item.id);
+
+      assert.equal(audit.hostMode, item.hostTheme);
+      assert.equal(audit.proseMode, audit.expectedPolarity);
+      assert.equal(audit.xhlTheme, audit.expectedPolarity);
+      assert.equal(audit.bgMatch, true, `Background mismatch for ${item.id}: ${JSON.stringify(audit)}`);
+      assert.equal(audit.hasMid && audit.hasSoft, true, `Missing cycle tiers on ${item.id}: ${JSON.stringify(audit)}`);
+      assert.ok(
+        audit.c1 > audit.c2 * 1.55 && audit.c2 > audit.c3 * 1.45 && audit.c3 >= 3.1,
+        `Insufficient 3-tier contrast separation on ${item.id}: ${JSON.stringify(audit)}`,
+      );
+
+      const height = await page.evaluate(() => Math.ceil(chat.getBoundingClientRect().height));
+      await page.setViewportSize({ width: 920, height });
+      await settle(page);
+      if (item.id === "parchment" || item.id === "navy") {
+        const singleFile = `bg-${item.id}.png`;
+        await page.screenshot({ path: join(shots, singleFile), animations: "disabled" });
+        console.log(singleFile, 920 * 2, height * 2, `${audit.c1}/${audit.c2}/${audit.c3}:1`);
+      }
+      const buf = await page.screenshot({ type: "png", animations: "disabled" });
+      panels.push({ ...item, dataUri: "data:image/png;base64," + buf.toString("base64"), audit });
+      await page.evaluate(() => { disposeMessage(); uninstall(); });
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.close();
+    }
+  }
+
+  const plate = await browser.newPage({
+    offline: true,
+    viewport: { width: 1620, height: 1120 },
+    deviceScaleFactor: 2,
+    reducedMotion: "reduce",
+  });
+  try {
+    const cardsHtml = panels
+      .map(
+        p => `<div class="card">
+          <div class="bar"><span>${p.title}</span><span>三阶对比 ${p.audit.c1} → ${p.audit.c2} → ${p.audit.c3} : 1</span></div>
+          <img src="${p.dataUri}" alt="${p.id}" />
+        </div>`,
+      )
+      .join("");
+    await plate.route("**/*", route =>
+      route.request().url() === entry
+        ? route.fulfill({
+            contentType: "text/html",
+            body: `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+              *{box-sizing:border-box;border-radius:0}
+              body{margin:0;padding:22px;background:#16181c;color:#d6ccbc;font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+              .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+              .card{border:1px solid rgba(214,204,188,0.2);background:#1c1e23;display:flex;flex-direction:column}
+              .bar{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:12px;border-bottom:1px solid rgba(214,204,188,0.16);color:#cfc6b6}
+              .card img{display:block;width:100%;height:auto}
+            </style></head><body><div class="grid" id="plate">${cardsHtml}</div></body></html>`,
+          })
+        : route.abort(),
+    );
+    await plate.goto(entry);
+    await plate.evaluate(async () => {
+      await Promise.all([...document.images].map(img => img.decode().catch(() => {})));
+    });
+    const plateH = await plate.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height));
+    await plate.setViewportSize({ width: 1620, height: plateH });
+    await plate.screenshot({ path: join(shots, "comfort-backgrounds-grid.png"), animations: "disabled" });
+    console.log("comfort-backgrounds-grid.png", 1620 * 2, plateH * 2, panels.map(p => `${p.id}:${p.audit.c1}/${p.audit.c2}/${p.audit.c3}`).join(" "));
+  } finally {
+    await plate.close();
+  }
+}
+
 async function run() {
   const [beforeBundle,afterBundle,settingsCode] = await Promise.all([plugin(true),plugin(false),settingsPlugin()]);
   const bundles = [beforeBundle,afterBundle];
@@ -759,6 +925,7 @@ async function run() {
     const results = [];
     console.log("Chromium",browser.version());
     await captureSettings(browser,settingsCode);
+    await captureComfortBackgrounds(browser,afterBundle);
     for(const theme of ["dark","light"]) {
       const pair=[];
       for(const before of [true,false]) pair.push(await open(browser,bundles[before?0:1],theme,before));

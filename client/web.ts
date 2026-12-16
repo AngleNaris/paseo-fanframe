@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import {
   mount as mountReader,
+  sentences as splitReaderSentences,
   type Controller,
   type Preset as XHighlightPreset,
   type Scale as XHighlightScale,
@@ -43,10 +44,123 @@ export type FanframeXHighlightPreset = Extract<
 >;
 export type FanframeXHighlightScale = XHighlightScale;
 export type FanframeXHighlightVoice = XHighlightVoice;
+export type FanframeComfortBg =
+  | "auto"
+  | "paper"
+  | "parchment"
+  | "sage"
+  | "night"
+  | "navy"
+  | "oled";
+
+export interface FanframeComfortBgSpec {
+  readonly id: Exclude<FanframeComfortBg, "auto">;
+  readonly label: string;
+  readonly polarity: "light" | "dark";
+  readonly bg: string;
+  readonly ink: string;
+  readonly muted: string;
+  readonly surface1: string;
+  readonly surface2: string;
+  readonly rule: string;
+  readonly lineStrong: string;
+  readonly mixMid: string;
+  readonly mixSoft: string;
+}
+
+export const FANFRAME_COMFORT_BG_SPECS: Readonly<
+  Record<Exclude<FanframeComfortBg, "auto">, FanframeComfortBgSpec>
+> = {
+  paper: {
+    id: "paper",
+    label: "柔雾纸白（低眩光冷白 · #F3F5F8）",
+    polarity: "light",
+    bg: "#f3f5f8",
+    ink: "#1d222b",
+    muted: "#596273",
+    surface1: "#eaeef4",
+    surface2: "#e3e8f0",
+    rule: "rgba(29, 34, 43, 0.13)",
+    lineStrong: "rgba(29, 34, 43, 0.22)",
+    mixMid: "68%",
+    mixSoft: "50%",
+  },
+  parchment: {
+    id: "parchment",
+    label: "暖纸羊皮（护眼暖书页 · #F4EFE6）",
+    polarity: "light",
+    bg: "#f4efe6",
+    ink: "#26221c",
+    muted: "#655e53",
+    surface1: "#ebe4d7",
+    surface2: "#e4dccd",
+    rule: "rgba(46, 38, 26, 0.14)",
+    lineStrong: "rgba(46, 38, 26, 0.23)",
+    mixMid: "68%",
+    mixSoft: "50%",
+  },
+  sage: {
+    id: "sage",
+    label: "浅灰松绿（低饱和青绿 · #E7EFE9）",
+    polarity: "light",
+    bg: "#e7efe9",
+    ink: "#1c2620",
+    muted: "#536359",
+    surface1: "#dce7df",
+    surface2: "#d3e0d7",
+    rule: "rgba(28, 38, 32, 0.13)",
+    lineStrong: "rgba(28, 38, 32, 0.22)",
+    mixMid: "68%",
+    mixSoft: "50%",
+  },
+  night: {
+    id: "night",
+    label: "曜石夜墨（暖炭黑底 · #211F1D）",
+    polarity: "dark",
+    bg: "#211f1d",
+    ink: "#ddd4c5",
+    muted: "#9b9387",
+    surface1: "#292623",
+    surface2: "#2f2c28",
+    rule: "rgba(221, 212, 197, 0.14)",
+    lineStrong: "rgba(221, 212, 197, 0.23)",
+    mixMid: "72%",
+    mixSoft: "52%",
+  },
+  navy: {
+    id: "navy",
+    label: "深海蓝墨（静夜靛青 · #171E26）",
+    polarity: "dark",
+    bg: "#171e26",
+    ink: "#d5dde8",
+    muted: "#8b97a7",
+    surface1: "#1e2732",
+    surface2: "#232e3b",
+    rule: "rgba(213, 221, 232, 0.14)",
+    lineStrong: "rgba(213, 221, 232, 0.23)",
+    mixMid: "72%",
+    mixSoft: "52%",
+  },
+  oled: {
+    id: "oled",
+    label: "静谧纯黑（防光晕黑底 · #000000）",
+    polarity: "dark",
+    bg: "#000000",
+    ink: "#cfcac0",
+    muted: "#8a857d",
+    surface1: "#0e1013",
+    surface2: "#13161b",
+    rule: "rgba(207, 202, 192, 0.15)",
+    lineStrong: "rgba(207, 202, 192, 0.24)",
+    mixMid: "77%",
+    mixSoft: "60%",
+  },
+};
 
 export interface FanframePrefs {
   sharpCorners: boolean;
   markdownPalette: boolean;
+  comfortBg: FanframeComfortBg;
   proseLayering: boolean;
   xhighlightTrial: boolean;
   xhighlightPreset: FanframeXHighlightPreset;
@@ -64,6 +178,15 @@ export interface FanframePrefs {
   openChatFilesWithDefaultApp: boolean;
 }
 
+const COMFORT_BGS = new Set<FanframeComfortBg>([
+  "auto",
+  "paper",
+  "parchment",
+  "sage",
+  "night",
+  "navy",
+  "oled",
+]);
 const XHIGHLIGHT_PRESETS = new Set<FanframeXHighlightPreset>([
   "hierarchy",
   "adaptive",
@@ -86,6 +209,7 @@ const XHIGHLIGHT_VOICES = new Set<FanframeXHighlightVoice>([
 const DEFAULT_PREFS: FanframePrefs = {
   sharpCorners: true,
   markdownPalette: true,
+  comfortBg: "auto",
   proseLayering: true,
   xhighlightTrial: false,
   xhighlightPreset: "hierarchy",
@@ -106,6 +230,18 @@ const DEFAULT_PREFS: FanframePrefs = {
 const STORAGE_KEY = "paseo-fanframe:prefs:v1";
 const STYLE_ATTR = "data-paseo-fanframe";
 const MODE_ATTR = "data-fanframe-mode";
+const PROSE_MODE_ATTR = "data-fanframe-prose-mode";
+const BG_ATTR = "data-fanframe-bg";
+
+export function resolveProsePolarity(
+  comfortBg: FanframeComfortBg,
+  hostDark: boolean,
+): "dark" | "light" {
+  if (comfortBg !== "auto") {
+    return FANFRAME_COMFORT_BG_SPECS[comfortBg].polarity;
+  }
+  return hostDark ? "dark" : "light";
+}
 
 // Minimal DOM declarations so the plugin typechecks without adding "DOM" to tsconfig.json.
 interface DomNode {
@@ -185,8 +321,11 @@ interface DomIntersectionObserver {
 }
 interface DomStaticRange {}
 interface DomHighlight {
+  priority?: number;
+  readonly size?: number;
   add(range: DomStaticRange): void;
   delete(range: DomStaticRange): void;
+  clear?(): void;
 }
 
 declare const document: {
@@ -394,6 +533,11 @@ export function readFanframePrefs(): FanframePrefs {
         typeof parsed.markdownPalette === "boolean"
           ? parsed.markdownPalette
           : DEFAULT_PREFS.markdownPalette,
+      comfortBg:
+        typeof parsed.comfortBg === "string" &&
+        COMFORT_BGS.has(parsed.comfortBg as FanframeComfortBg)
+          ? (parsed.comfortBg as FanframeComfortBg)
+          : DEFAULT_PREFS.comfortBg,
       proseLayering:
         typeof parsed.proseLayering === "boolean"
           ? parsed.proseLayering
@@ -664,11 +808,13 @@ function detectDarkMode(): boolean {
         ? (rootEl.firstChild as DomElement)
         : null;
     const candidates: Array<DomElement | null> = [
-      document.querySelector('[data-testid="agent-chat-scroll"]'),
       rootChild,
       rootEl,
       document.documentElement,
       document.body,
+      ...(activePrefs.comfortBg === "auto"
+        ? [document.querySelector('[data-testid="agent-chat-scroll"]')]
+        : []),
     ];
     const surfaceBackgrounds = candidates.map((el) =>
       el ? window.getComputedStyle?.(el)?.backgroundColor : undefined,
@@ -693,8 +839,156 @@ function detectDarkMode(): boolean {
   return lastReportedThemeDark ?? true;
 }
 
+function buildProseSurfaceRules(): string {
+  const presetRules = Object.values(FANFRAME_COMFORT_BG_SPECS)
+    .map(
+      (s) => `
+html[${BG_ATTR}="${s.id}"] {
+  --ff-prose-bg: ${s.bg};
+  --ff-prose-ink: ${s.ink};
+  --ff-prose-muted: ${s.muted};
+  --ff-prose-surface1: ${s.surface1};
+  --ff-prose-surface2: ${s.surface2};
+  --ff-prose-rule: ${s.rule};
+  --ff-prose-line-strong: ${s.lineStrong};
+  --ff-mix-mid: ${s.mixMid};
+  --ff-mix-soft: ${s.mixSoft};
+}`,
+    )
+    .join("\n");
+
+  return `
+/* FanFrame: Eye-comfort reading surfaces & calibrated 3-tier perceptual brightness */
+html[${PROSE_MODE_ATTR}="dark"] {
+  --ff-prose-scheme: dark;
+  --ff-prose-bg: #1c1e23;
+  --ff-prose-ink: #d6ccbc;
+  --ff-prose-muted: #9c9993;
+  --ff-prose-surface1: #24272e;
+  --ff-prose-surface2: #2a2e36;
+  --ff-prose-rule: rgba(214, 204, 188, 0.14);
+  --ff-prose-line-strong: rgba(214, 204, 188, 0.22);
+  --ff-mix-mid: 72%;
+  --ff-mix-soft: 52%;
+}
+html[${PROSE_MODE_ATTR}="light"] {
+  --ff-prose-scheme: light;
+  --ff-prose-bg: #f7f8fa;
+  --ff-prose-ink: #1e222a;
+  --ff-prose-muted: #5c6472;
+  --ff-prose-surface1: #ffffff;
+  --ff-prose-surface2: #eef0f5;
+  --ff-prose-rule: rgba(30, 34, 42, 0.12);
+  --ff-prose-line-strong: rgba(30, 34, 42, 0.20);
+  --ff-mix-mid: 68%;
+  --ff-mix-soft: 50%;
+}
+${presetRules}
+html[${PROSE_MODE_ATTR}] {
+  --ff-tier-mid: color-mix(in oklab, var(--ff-prose-ink) var(--ff-mix-mid), var(--ff-prose-bg));
+  --ff-tier-soft: color-mix(in oklab, var(--ff-prose-ink) var(--ff-mix-soft), var(--ff-prose-bg));
+}
+html[${MODE_ATTR}][${BG_ATTR}] [data-testid="agent-chat-scroll"] {
+  background-color: var(--ff-prose-bg) !important;
+  color: var(--ff-prose-ink) !important;
+  color-scheme: var(--ff-prose-scheme) !important;
+}
+html[${MODE_ATTR}][${BG_ATTR}] [data-testid="agent-chat-scroll"] :is([data-testid="assistant-message"], [data-testid="fanframe-rich-message"]) .enrm-text :is(p, li, ul, ol, dl, dt, dd, td) {
+  color: var(--ff-prose-ink) !important;
+}
+html[${MODE_ATTR}][${BG_ATTR}] [data-testid="agent-chat-scroll"] [data-testid="user-message"] > div > div:nth-child(2) {
+  background-color: var(--ff-prose-surface2) !important;
+  border-color: var(--ff-prose-rule) !important;
+}
+html[${MODE_ATTR}][${BG_ATTR}] [data-testid="agent-chat-scroll"] [data-testid="user-message"] :is(p, span) {
+  color: var(--ff-prose-ink) !important;
+}
+html[${MODE_ATTR}][${BG_ATTR}] [data-testid="agent-chat-scroll"] [data-testid="user-message"] [data-testid="user-message-timestamp"],
+html[${MODE_ATTR}][${BG_ATTR}] [data-testid="agent-chat-scroll"] :is([data-testid="turn-summary"], [data-testid="tool-call-badge"], [data-testid="tool-call-group"]) :is(span, svg) {
+  color: var(--ff-prose-muted) !important;
+}
+html[${MODE_ATTR}][${BG_ATTR}] [data-testid="agent-chat-scroll"] :is([data-paseo-markdown-tag="pre"], pre) {
+  background-color: var(--ff-prose-surface2) !important;
+  border-color: var(--ff-prose-rule) !important;
+}
+html[${MODE_ATTR}="dark"][${PROSE_MODE_ATTR}="light"][${BG_ATTR}] [data-testid="agent-chat-scroll"] :is([data-paseo-markdown-tag="code"], pre > code):not(:is([data-paseo-markdown-tag="code"], code) *) {
+  background-color: transparent !important;
+  color: #dcd8cf;
+  filter: invert(0.84) hue-rotate(180deg);
+}
+html[${MODE_ATTR}="light"][${PROSE_MODE_ATTR}="dark"][${BG_ATTR}] [data-testid="agent-chat-scroll"] :is([data-paseo-markdown-tag="code"], pre > code):not(:is([data-paseo-markdown-tag="code"], code) *) {
+  background-color: transparent !important;
+  color: #24292e;
+  filter: invert(0.88) hue-rotate(180deg);
+}
+`;
+}
+
+const DARK_MARKDOWN_TOKENS = `
+  --ff-accent: #916db0;
+  --ff-ink-blue: #9cb8dc;
+  --ff-ink-amber: #ddbc86;
+  --ff-md-h1: #b9c9df;
+  --ff-md-h1-border: rgba(185, 201, 223, 0.25);
+  --ff-md-h2: #a4cccc;
+  --ff-md-h2-border: rgba(164, 204, 204, 0.2);
+  --ff-md-h3: #cbb7e1;
+  --ff-md-minor-heading: #d6ccbc;
+  --ff-md-bold: #c3aee0;
+  --ff-md-italic: #dca8b9;
+  --ff-md-code: #dfcd9a;
+  --ff-md-code-bg: rgba(223, 205, 154, 0.1);
+  --ff-md-code-border: rgba(223, 205, 154, 0.28);
+  --ff-md-quote: #c3cbd8;
+  --ff-md-quote-bg: rgba(145, 109, 176, 0.08);
+  --ff-md-mark: #d9c68c;
+  --ff-md-mark-bg: rgba(217, 198, 140, 0.22);
+  --ff-md-deleted: #8b949e;
+  --ff-md-deleted-line: #cf8188;
+  --ff-md-ul-marker: #d2b489;
+  --ff-md-ol-marker: #d3bb92;
+  --ff-md-summary: #9bb8d9;
+  --ff-md-summary-hover: #abc5e3;
+  --ff-md-table-th: rgba(145, 109, 176, 0.12);
+  --ff-md-kbd-text: #d6ccbc;
+  --ff-md-kbd-bg: #21262d;
+  --ff-md-kbd-border: #484f58;
+  --ff-md-kbd-bottom: #565f6c;`;
+
+const LIGHT_MARKDOWN_TOKENS = `
+  --ff-accent: #6f4c91;
+  --ff-ink-blue: #42658e;
+  --ff-ink-amber: #815817;
+  --ff-md-h1: hsl(214.74, 37.25%, 32%);
+  --ff-md-h1-border: rgba(66, 101, 142, 0.22);
+  --ff-md-h2: hsl(180, 28.17%, 32%);
+  --ff-md-h2-border: rgba(58, 105, 105, 0.2);
+  --ff-md-h3: hsl(268.57, 41.18%, 32%);
+  --ff-md-minor-heading: hsl(218.18, 21.57%, 28%);
+  --ff-md-bold: hsl(265.2, 44.64%, 32%);
+  --ff-md-italic: hsl(340.38, 42.62%, 32%);
+  --ff-md-code: hsl(44.35, 51.88%, 30%);
+  --ff-md-code-bg: rgba(129, 88, 23, 0.08);
+  --ff-md-code-border: rgba(129, 88, 23, 0.24);
+  --ff-md-quote: hsl(217.14, 21.21%, 34%);
+  --ff-md-quote-bg: rgba(111, 76, 145, 0.07);
+  --ff-md-mark: hsl(45.19, 50.33%, 30%);
+  --ff-md-mark-bg: rgba(180, 146, 62, 0.2);
+  --ff-md-deleted: hsl(211.58, 8.92%, 38%);
+  --ff-md-deleted-line: hsl(354.62, 44.83%, 32%);
+  --ff-md-ul-marker: hsl(35.34, 44.79%, 32%);
+  --ff-md-ol-marker: hsl(37.85, 42.48%, 32%);
+  --ff-md-summary: hsl(211.94, 44.93%, 32%);
+  --ff-md-summary-hover: hsl(212.14, 50%, 36%);
+  --ff-md-table-th: rgba(111, 76, 145, 0.1);
+  --ff-md-kbd-text: #1e222a;
+  --ff-md-kbd-bg: #eef0f5;
+  --ff-md-kbd-border: #c8cfd9;
+  --ff-md-kbd-bottom: #aeb7c5;`;
+
 function buildStylesheet(prefs: FanframePrefs): string {
   const parts: string[] = [];
+  parts.push(buildProseSurfaceRules());
 
   parts.push(`
 /* FanFrame: Clear context-window usage ring (composer bottom-right) */
@@ -830,68 +1124,12 @@ html[${MODE_ATTR}="light"] [data-testid="scroll-to-bottom-button"] {
 
   if (prefs.markdownPalette) {
     parts.push(`
-/* FanFrame: Low-saturation Markdown hierarchy (dark & light adaptive) */
-html[${MODE_ATTR}="dark"] {
-  --ff-accent: #916db0;
-  --ff-ink-blue: #9cb8dc;
-  --ff-ink-amber: #ddbc86;
-  --ff-md-h1: #b9c9df;
-  --ff-md-h1-border: rgba(185, 201, 223, 0.25);
-  --ff-md-h2: #a4cccc;
-  --ff-md-h2-border: rgba(164, 204, 204, 0.2);
-  --ff-md-h3: #cbb7e1;
-  --ff-md-minor-heading: #d6ccbc;
-  --ff-md-bold: #c3aee0;
-  --ff-md-italic: #dca8b9;
-  --ff-md-code: #dfcd9a;
-  --ff-md-code-bg: rgba(223, 205, 154, 0.1);
-  --ff-md-code-border: rgba(223, 205, 154, 0.28);
-  --ff-md-quote: #c3cbd8;
-  --ff-md-quote-bg: rgba(145, 109, 176, 0.08);
-  --ff-md-mark: #d9c68c;
-  --ff-md-mark-bg: rgba(217, 198, 140, 0.22);
-  --ff-md-deleted: #8b949e;
-  --ff-md-deleted-line: #cf8188;
-  --ff-md-ul-marker: #d2b489;
-  --ff-md-ol-marker: #d3bb92;
-  --ff-md-summary: #9bb8d9;
-  --ff-md-summary-hover: #abc5e3;
-  --ff-md-table-th: rgba(145, 109, 176, 0.12);
-  --ff-md-kbd-text: #d6ccbc;
-  --ff-md-kbd-bg: #21262d;
-  --ff-md-kbd-border: #484f58;
-  --ff-md-kbd-bottom: #565f6c;
+/* FanFrame: Low-saturation Markdown hierarchy (dark & light adaptive, plus comfort reading surface polarity) */
+html[${MODE_ATTR}="dark"],
+html[${PROSE_MODE_ATTR}="dark"] [data-testid="agent-chat-scroll"] {${DARK_MARKDOWN_TOKENS}
 }
-html[${MODE_ATTR}="light"] {
-  --ff-accent: #6f4c91;
-  --ff-ink-blue: #42658e;
-  --ff-ink-amber: #815817;
-  --ff-md-h1: hsl(214.74, 37.25%, 32%);
-  --ff-md-h1-border: rgba(66, 101, 142, 0.22);
-  --ff-md-h2: hsl(180, 28.17%, 32%);
-  --ff-md-h2-border: rgba(58, 105, 105, 0.2);
-  --ff-md-h3: hsl(268.57, 41.18%, 32%);
-  --ff-md-minor-heading: hsl(218.18, 21.57%, 28%);
-  --ff-md-bold: hsl(265.2, 44.64%, 32%);
-  --ff-md-italic: hsl(340.38, 42.62%, 32%);
-  --ff-md-code: hsl(44.35, 51.88%, 30%);
-  --ff-md-code-bg: rgba(129, 88, 23, 0.08);
-  --ff-md-code-border: rgba(129, 88, 23, 0.24);
-  --ff-md-quote: hsl(217.14, 21.21%, 34%);
-  --ff-md-quote-bg: rgba(111, 76, 145, 0.07);
-  --ff-md-mark: hsl(45.19, 50.33%, 30%);
-  --ff-md-mark-bg: rgba(180, 146, 62, 0.2);
-  --ff-md-deleted: hsl(211.58, 8.92%, 38%);
-  --ff-md-deleted-line: hsl(354.62, 44.83%, 32%);
-  --ff-md-ul-marker: hsl(35.34, 44.79%, 32%);
-  --ff-md-ol-marker: hsl(37.85, 42.48%, 32%);
-  --ff-md-summary: hsl(211.94, 44.93%, 32%);
-  --ff-md-summary-hover: hsl(212.14, 50%, 36%);
-  --ff-md-table-th: rgba(111, 76, 145, 0.1);
-  --ff-md-kbd-text: #1e222a;
-  --ff-md-kbd-bg: #eef0f5;
-  --ff-md-kbd-border: #c8cfd9;
-  --ff-md-kbd-bottom: #aeb7c5;
+html[${MODE_ATTR}="light"],
+html[${PROSE_MODE_ATTR}="light"] [data-testid="agent-chat-scroll"] {${LIGHT_MARKDOWN_TOKENS}
 }
 html[${MODE_ATTR}] h1,
 html[${MODE_ATTR}] [role="heading"][aria-level="1"] {
@@ -1012,7 +1250,33 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
       ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
     const xhlLinkedSingleMedia = "p:has(> span:only-child > a:only-child > img:only-child)";
     parts.push(`
-/* Bridge xHighLight v2.4 unified sans + Kaiti quote accent, zero tracking, script-aware leading, alignment-aware dividers, mixed media layout, restrained Markdown formatting & lantern while keeping host column width and code/link/card boundaries. */
+/* Bridge xHighLight v2.4 unified sans + Kaiti quote accent, zero tracking, script-aware leading, alignment-aware dividers, mixed media layout, restrained Markdown formatting, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
+html[${PROSE_MODE_ATTR}],
+${xhlRoot} {
+  --xhl-ink: var(--ff-prose-ink);
+  --xhl-surface: var(--ff-prose-bg);
+  --xhl-step: var(--ff-tier-mid);
+  --xhl-dim: var(--ff-tier-soft);
+  --xhl-mid: var(--ff-tier-mid);
+  --xhl-soft: var(--ff-tier-soft);
+  --xhl-rule: var(--ff-prose-rule);
+  --xhl-line-strong: var(--ff-prose-line-strong);
+  --xhl-caption: var(--ff-prose-muted);
+  --xhl-div-line: color-mix(in srgb, var(--ff-prose-ink) 21%, transparent);
+  --xhl-div-dot: color-mix(in srgb, var(--ff-prose-ink) 44%, transparent);
+}
+::highlight(paseo-fanframe-cycle-mid) {
+  color: var(--ff-tier-mid);
+}
+::highlight(paseo-fanframe-cycle-soft) {
+  color: var(--ff-tier-soft);
+}
+@media print, (forced-colors: active) {
+  ::highlight(paseo-fanframe-cycle-mid),
+  ::highlight(paseo-fanframe-cycle-soft) {
+    color: CanvasText;
+  }
+}
 ${xhlRoot}:focus,
 ${xhlRoot}:focus-visible {
   outline: none !important;
@@ -1426,17 +1690,14 @@ ${xhlReply} [data-xhl-block] :is(code, kbd, pre, samp, button, [data-paseo-markd
 `);
   } else if (prefs.proseLayering) {
     parts.push(`
-/* FanFrame: CSS Custom Highlight API prose brightness layering */
-html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-bracket) { color: #9cb8dc; }
-html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-bracket) { color: #42658e; }
-html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-number) { color: #ddbc86; }
-html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-number) { color: #815817; }
-html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-bright) { color: #d6ccbc; }
-html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-mid) { color: color-mix(in oklab, #d6ccbc 80%, #1c1e23); }
-html[${MODE_ATTR}="dark"]::highlight(paseo-fanframe-soft) { color: color-mix(in oklab, #d6ccbc 60%, #1c1e23); }
-html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-bright) { color: #1e222a; }
-html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-mid) { color: color-mix(in oklab, #1e222a 76%, #f7f8fa); }
-html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-soft) { color: color-mix(in oklab, #1e222a 60%, #f7f8fa); }
+/* FanFrame: CSS Custom Highlight API prose brightness layering (comfort-bg & polarity aware) */
+html[${PROSE_MODE_ATTR}="dark"]::highlight(paseo-fanframe-bracket) { color: #9cb8dc; }
+html[${PROSE_MODE_ATTR}="light"]::highlight(paseo-fanframe-bracket) { color: #42658e; }
+html[${PROSE_MODE_ATTR}="dark"]::highlight(paseo-fanframe-number) { color: #ddbc86; }
+html[${PROSE_MODE_ATTR}="light"]::highlight(paseo-fanframe-number) { color: #815817; }
+html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-bright) { color: var(--ff-prose-ink); }
+html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-mid) { color: var(--ff-tier-mid); }
+html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-soft) { color: var(--ff-tier-soft); }
 @media (forced-colors: active) {
   ::highlight(paseo-fanframe-bright),
   ::highlight(paseo-fanframe-soft),
@@ -1597,7 +1858,7 @@ ${nav} [data-ff-sidebar-nav-cell="true"] :is([data-testid="sidebar-search"],[dat
   return parts.join("\n");
 }
 
-function computeProseTones(text: string): Uint8Array {
+function computeProseTones(text: string, startStep = 0): Uint8Array {
   const n = text.length;
   const tone = new Uint8Array(n);
   const pairs = new Int32Array(n + 1);
@@ -1635,25 +1896,43 @@ function computeProseTones(text: string): Uint8Array {
     tone.fill(2, match.index, numbers.lastIndex);
   }
 
-  let shade = 3;
+  const PROSE_STRONG_STOP = /[。！？；…!?;\n]/;
+  const TIER_ORDER: ReadonlyArray<number> = [3, 5, 4]; // bright -> mid -> soft
+  let step = startStep % 3;
+  let segChars = 0;
   for (let i = 0; i < n; i++) {
-    if (!tone[i]) tone[i] = shade;
+    if (!tone[i]) tone[i] = TIER_ORDER[step]!;
     const ch = text[i]!;
+    if (ch !== "\u0000" && !PROSE_SPACE.test(ch)) segChars++;
     if (
+      openDepth === 0 &&
       tone[i] !== 1 &&
       tone[i] !== 2 &&
       (ch === "\n" ||
         PROSE_CJK_BREAK.test(ch) ||
         (PROSE_ASCII_BREAK.test(ch) && (i + 1 === n || PROSE_SPACE.test(text[i + 1] ?? ""))))
     ) {
-      if (!PROSE_ANY_BREAK.test(text[i + 1] ?? "")) {
-        const mixed = Math.imul(i + 1, 0x9e3779b1);
-        shade = 3 + ((shade - 3 + 1 + ((mixed >>> 16) & 1)) % 3);
+      const isStrong = PROSE_STRONG_STOP.test(ch);
+      if (!PROSE_ANY_BREAK.test(text[i + 1] ?? "") && segChars >= (isStrong ? 12 : 22)) {
+        step = (step + 1) % 3;
+        segChars = 0;
       }
     }
   }
 
   return tone;
+}
+
+function resolveBlockSiblingStep(block: DomElement): number {
+  let idx = 0;
+  let prev = block.previousSibling ?? null;
+  while (prev) {
+    if (prev.nodeType === 1 && (prev as DomElement).tagName === block.tagName) {
+      idx++;
+    }
+    prev = prev.previousSibling ?? null;
+  }
+  return idx % 3;
 }
 
 function collectProseRanges(block: DomElement): Array<Array<DomStaticRange> | undefined> {
@@ -1696,7 +1975,7 @@ function collectProseRanges(block: DomElement): Array<Array<DomStaticRange> | un
   visit(block, !block.closest(PROSE_SEMANTIC), 0);
   if (!text || budget < 0 || text.length >= PROSE_BUDGET) return [];
 
-  const tones = computeProseTones(text);
+  const tones = computeProseTones(text, resolveBlockSiblingStep(block));
   let rangeCount = 0;
 
   for (const [leafNode, base, size, leafNeutral] of leaves) {
@@ -1873,11 +2152,105 @@ function mountProseLayer(): () => void {
   };
 }
 
+const CYCLE_MID_NAME = "paseo-fanframe-cycle-mid";
+const CYCLE_SOFT_NAME = "paseo-fanframe-cycle-soft";
+const CYCLE_SKIP_SELECTOR = [
+  "a", "button", "code", "pre", "kbd", "samp", "strong", "b", "em", "i",
+  "mark", "del", "s", "strike", "q", "blockquote", "th",
+  "h1", "h2", "h3", "h4", "h5", "h6",
+  "math", "svg", '[role="math"]', ".katex", ".katex-display", "[data-math-source]",
+  '[role="button"]', '[role="link"]', "[contenteditable]", "summary", "iframe", "canvas",
+  "[data-paseo-markdown-tag]", "[data-paseo-markdown-ignore]", "[data-paseo-markdown-fence-source]",
+  '[data-testid^="fanframe-media-"]', '[data-testid^="fanframe-rich-viz"]',
+  '[data-testid^="fanframe-ask-question-"]', '[data-testid^="fanframe-custom-"]',
+  "[data-xhl-ignore]", "[hidden]", '[aria-hidden="true"]',
+].join(",");
+
+function buildLargeProseChunks(text: string): Array<[number, number]> {
+  const raw = splitReaderSentences(text);
+  if (raw.length === 0) return [];
+  const expanded: Array<[number, number]> = [];
+  for (const [s, e] of raw) {
+    if (e - s < 84) {
+      expanded.push([s, e]);
+      continue;
+    }
+    let start = s;
+    let depth = 0;
+    for (let i = s; i < e - 20; i++) {
+      const ch = text[i]!;
+      if (PROSE_STOPS.indexOf(ch) >= 0) depth++;
+      else if (PROSE_ENDS.indexOf(ch) >= 0) depth = Math.max(0, depth - 1);
+      else if (
+        depth === 0 &&
+        i - start >= 34 &&
+        (ch === "；" || ch === ";" || (i - start >= 44 && (ch === "，" || (ch === "," && /\s/.test(text[i + 1] ?? "")))))
+      ) {
+        expanded.push([start, i + 1]);
+        start = i + 1;
+      }
+    }
+    if (start < e) expanded.push([start, e]);
+  }
+  const merged: Array<[number, number]> = [];
+  for (const seg of expanded) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev[1] - prev[0] < 22) {
+      prev[1] = seg[1];
+    } else {
+      merged.push([seg[0], seg[1]]);
+    }
+  }
+  if (merged.length > 1) {
+    const last = merged[merged.length - 1]!;
+    if (last[1] - last[0] < 16) {
+      merged[merged.length - 2]![1] = last[1];
+      merged.pop();
+    }
+  }
+  return merged;
+}
+
 // Only Markdown blocks in assistant replies opt in. The React renderer owns
 // every text node, selection serialization and the chat's scroll position.
 function mountChatReader(): () => void {
-  const readers = new Map<DomElement, { reader: Controller; hadStyle: boolean }>();
-  const theme = () => document.documentElement.getAttribute(MODE_ATTR) === "light" ? "light" : "dark";
+  const registry = window.CSS?.highlights;
+  const canCycle =
+    !!registry &&
+    typeof Highlight === "function" &&
+    typeof StaticRange === "function" &&
+    activePrefs.xhighlightPreset !== "numbers";
+  const tierCount = activePrefs.xhighlightPreset === "two-tone" || activePrefs.xhighlightPreset === "adaptive-v2" ? 2 : 3;
+  const cycleMid = canCycle ? new Highlight() : null;
+  const cycleSoft = canCycle && tierCount === 3 ? new Highlight() : null;
+  if (cycleMid && registry) {
+    cycleMid.priority = -1;
+    registry.set(CYCLE_MID_NAME, cycleMid);
+  }
+  if (cycleSoft && registry) {
+    cycleSoft.priority = -1;
+    registry.set(CYCLE_SOFT_NAME, cycleSoft);
+  }
+
+  type ParaCache = {
+    raw: string;
+    chunks: Array<[number, number]>;
+    paintedRaw?: string;
+    paintedStep?: number;
+    midRanges: DomStaticRange[];
+    softRanges: DomStaticRange[];
+  };
+  const paraCache = new WeakMap<DomElement, ParaCache>();
+
+  interface ReaderEntry {
+    reader: Controller;
+    hadStyle: boolean;
+    activeParas: Set<DomElement>;
+    onScroll: () => void;
+  }
+  const readers = new Map<DomElement, ReaderEntry>();
+  const theme = () =>
+    document.documentElement.getAttribute(PROSE_MODE_ATTR) === "light" ? "light" : "dark";
   const blocks = ':is([data-testid="assistant-message"],[data-testid="fanframe-rich-message"]) .enrm-text :is(p,li,td,th,dt,dd)';
   const exclude = [
     ".katex", ".katex-display", "[data-math-source]", '[role="navigation"]', '[role="toolbar"]',
@@ -1886,6 +2259,168 @@ function mountChatReader(): () => void {
     '[data-testid^="fanframe-media-"]', '[data-testid^="fanframe-rich-viz"]',
     '[data-testid^="fanframe-ask-question-"]', '[data-testid^="fanframe-custom-"]',
   ].join(",");
+
+  const clearParaRanges = (cached: ParaCache | undefined) => {
+    if (!cached) return;
+    if (cycleMid) for (const r of cached.midRanges) cycleMid.delete(r);
+    if (cycleSoft) for (const r of cached.softRanges) cycleSoft.delete(r);
+    cached.midRanges = [];
+    cached.softRanges = [];
+    cached.paintedRaw = undefined;
+    cached.paintedStep = undefined;
+  };
+
+  const buildParaRanges = (p: DomElement, chunks: Array<[number, number]>, startStep: number) => {
+    const leaves: Array<{ node: DomText; base: number; length: number; skip: boolean }> = [];
+    let flat = "";
+    const walk = (node: DomNode, skip: boolean) => {
+      if (node.nodeType === 3) {
+        const tn = node as DomText;
+        if (tn.data.length > 0) {
+          leaves.push({ node: tn, base: flat.length, length: tn.data.length, skip });
+          flat += tn.data;
+        }
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const el = node as DomElement;
+      if (el !== p && el.matches("br")) {
+        flat += "\n";
+        return;
+      }
+      const nextSkip = skip || el.matches(CYCLE_SKIP_SELECTOR);
+      for (let c = el.firstChild; c; c = c.nextSibling) walk(c, nextSkip);
+    };
+    walk(p, false);
+    const midRanges: DomStaticRange[] = [];
+    const softRanges: DomStaticRange[] = [];
+    if (!leaves.length) return { midRanges, softRanges };
+
+    let leafIdx = 0;
+    let step = startStep;
+    for (const [a, b] of chunks) {
+      const tier = step % tierCount;
+      step = (step + 1) % tierCount;
+      if (tier === 0) continue;
+      const target = tier === 1 ? midRanges : softRanges;
+      while (leafIdx < leaves.length && leaves[leafIdx]!.base + leaves[leafIdx]!.length <= a) {
+        leafIdx++;
+      }
+      for (let j = leafIdx; j < leaves.length; j++) {
+        const leaf = leaves[j]!;
+        if (leaf.base >= b) break;
+        if (leaf.skip) continue;
+        const from = Math.max(0, a - leaf.base);
+        const to = Math.min(leaf.length, b - leaf.base);
+        if (from < to) {
+          target.push(
+            new StaticRange({
+              startContainer: leaf.node,
+              startOffset: from,
+              endContainer: leaf.node,
+              endOffset: to,
+            }),
+          );
+        }
+      }
+    }
+    return { midRanges, softRanges };
+  };
+
+  const syncCycleForScroll = (scroll: DomElement, entry: ReaderEntry) => {
+    if (!canCycle || !registry) return;
+    for (const lowName of ["xhl-step", "xhl-dim"]) {
+      const ch = registry.get(lowName);
+      if (ch && ch.priority !== -2) ch.priority = -2;
+    }
+    const box = scroll.getBoundingClientRect();
+    const viewH = box.height > 0 ? box.height : 960;
+    const top = box.top - viewH * 0.75;
+    const bottom = box.bottom + viewH * 0.75;
+    const nextActive = new Set<DomElement>();
+
+    const messages = scroll.querySelectorAll(
+      '[data-testid="assistant-message"],[data-testid="fanframe-rich-message"]',
+    );
+    for (const msg of messages) {
+      const paras: DomElement[] = [];
+      for (const p of msg.querySelectorAll(".enrm-text > p")) {
+        if (p.getAttribute("data-xhl-media") !== null) continue;
+        if (p.closest(exclude)) continue;
+        if (p.matches("p:has(> span:only-child > a:only-child > img:only-child)")) continue;
+        paras.push(p);
+      }
+      if (!paras.length) continue;
+
+      const steps: number[] = [];
+      const entries: ParaCache[] = [];
+      let step = 0;
+      for (const p of paras) {
+        const raw = p.textContent ?? "";
+        let cached = paraCache.get(p);
+        if (!cached) {
+          cached = { raw, chunks: buildLargeProseChunks(raw), midRanges: [], softRanges: [] };
+          paraCache.set(p, cached);
+        } else if (cached.raw !== raw) {
+          cached.raw = raw;
+          cached.chunks = buildLargeProseChunks(raw);
+        }
+        steps.push(step);
+        entries.push(cached);
+        step = (step + Math.max(1, cached.chunks.length)) % tierCount;
+      }
+
+      let startIdx = 0;
+      if (paras.length > 16) {
+        let lo = 0;
+        let hi = paras.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (paras[mid]!.getBoundingClientRect().bottom < top) lo = mid + 1;
+          else hi = mid;
+        }
+        startIdx = lo;
+      }
+
+      for (let i = startIdx; i < paras.length; i++) {
+        const p = paras[i]!;
+        const rect = p.getBoundingClientRect();
+        if (rect.height > 0 && rect.top > bottom) break;
+        if (rect.height === 0 || rect.bottom < top) continue;
+        nextActive.add(p);
+        const cached = entries[i]!;
+        const startStep = steps[i]!;
+        if (cached.paintedRaw === cached.raw && cached.paintedStep === startStep) continue;
+        clearParaRanges(cached);
+        if (cached.chunks.length > 0) {
+          const built = buildParaRanges(p, cached.chunks, startStep);
+          cached.midRanges = built.midRanges;
+          cached.softRanges = built.softRanges;
+          if (cycleMid) for (const r of cached.midRanges) cycleMid.add(r);
+          if (cycleSoft) for (const r of cached.softRanges) cycleSoft.add(r);
+        }
+        cached.paintedRaw = cached.raw;
+        cached.paintedStep = startStep;
+      }
+    }
+
+    for (const oldP of entry.activeParas) {
+      if (!nextActive.has(oldP)) clearParaRanges(paraCache.get(oldP));
+    }
+    entry.activeParas = nextActive;
+  };
+
+  let cycleFrame = 0;
+  const scheduleCycle = () => {
+    if (!canCycle || cycleFrame) return;
+    cycleFrame = window.requestAnimationFrame(() => {
+      cycleFrame = 0;
+      for (const [scroll, entry] of readers) {
+        if (scroll.isConnected) syncCycleForScroll(scroll, entry);
+      }
+    });
+  };
+
   const syncBaseFontSize = (scroll: DomElement) => {
     const sample = scroll.querySelector(
       ':is([data-testid="assistant-message"],[data-testid="fanframe-rich-message"]) .enrm-text :is(p:not(h1 + p),ul,ol)',
@@ -1898,6 +2433,9 @@ function mountChatReader(): () => void {
   const detach = (scroll: DomElement) => {
     const entry = readers.get(scroll);
     if (!entry) return;
+    scroll.removeEventListener("scroll", entry.onScroll);
+    for (const p of entry.activeParas) clearParaRanges(paraCache.get(p));
+    entry.activeParas.clear();
     entry.reader.destroy();
     scroll.style.removeProperty("--ff-xhl-base");
     if (!entry.hadStyle && scroll.getAttribute("style") === "") {
@@ -1930,8 +2468,12 @@ function mountChatReader(): () => void {
         flow: false,
       },
     });
-    readers.set(scroll, { reader, hadStyle });
+    const onScroll = () => scheduleCycle();
+    scroll.addEventListener("scroll", onScroll, { passive: true });
+    const entry: ReaderEntry = { reader, hadStyle, activeParas: new Set(), onScroll };
+    readers.set(scroll, entry);
     syncBaseFontSize(scroll);
+    scheduleCycle();
   };
   for (const scroll of document.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
   const observer = new MutationObserver((changes) => {
@@ -1939,6 +2481,7 @@ function mountChatReader(): () => void {
       if (scroll.isConnected && scroll.matches(CHAT_SCROLL_SELECTOR)) continue;
       detach(scroll);
     }
+    let needsCycle = false;
     for (const change of changes) {
       if (change.type === "attributes") {
         if (change.target === document.documentElement) {
@@ -1948,23 +2491,54 @@ function mountChatReader(): () => void {
         }
         continue;
       }
+      if (change.type === "characterData") {
+        if (change.target.parentElement?.closest(CHAT_SCROLL_SELECTOR)) needsCycle = true;
+        continue;
+      }
+      for (const removed of change.removedNodes) {
+        if (removed.nodeType === 1 || change.target.parentElement?.closest(CHAT_SCROLL_SELECTOR)) {
+          needsCycle = true;
+        }
+      }
       for (const node of change.addedNodes) {
-        if (node.nodeType !== 1) continue;
+        if (node.nodeType !== 1) {
+          if (change.target.parentElement?.closest(CHAT_SCROLL_SELECTOR)) needsCycle = true;
+          continue;
+        }
         const el = node as DomElement;
         if (el.matches(CHAT_SCROLL_SELECTOR)) attach(el);
         else {
           const hostScroll = el.closest(CHAT_SCROLL_SELECTOR);
-          if (hostScroll) syncBaseFontSize(hostScroll);
-          else for (const scroll of el.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
+          if (hostScroll) {
+            syncBaseFontSize(hostScroll);
+            needsCycle = true;
+          } else {
+            for (const scroll of el.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
+          }
         }
       }
     }
+    if (needsCycle) scheduleCycle();
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid"] });
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: [MODE_ATTR] });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["data-testid"],
+  });
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: [MODE_ATTR, PROSE_MODE_ATTR],
+  });
   return () => {
+    if (cycleFrame) window.cancelAnimationFrame(cycleFrame);
     observer.disconnect();
     for (const scroll of Array.from(readers.keys())) detach(scroll);
+    if (registry) {
+      if (cycleMid && registry.get(CYCLE_MID_NAME) === cycleMid) registry.delete(CYCLE_MID_NAME);
+      if (cycleSoft && registry.get(CYCLE_SOFT_NAME) === cycleSoft) registry.delete(CYCLE_SOFT_NAME);
+    }
   };
 }
 
@@ -1987,6 +2561,17 @@ function applyWebEnhancements(): void {
     const next = isDark ? "dark" : "light";
     if (document.documentElement.getAttribute(MODE_ATTR) !== next) {
       document.documentElement.setAttribute(MODE_ATTR, next);
+    }
+    const proseMode = resolveProsePolarity(activePrefs.comfortBg, isDark);
+    if (document.documentElement.getAttribute(PROSE_MODE_ATTR) !== proseMode) {
+      document.documentElement.setAttribute(PROSE_MODE_ATTR, proseMode);
+    }
+    if (activePrefs.comfortBg === "auto") {
+      if (document.documentElement.getAttribute(BG_ATTR) !== null) {
+        document.documentElement.removeAttribute(BG_ATTR);
+      }
+    } else if (document.documentElement.getAttribute(BG_ATTR) !== activePrefs.comfortBg) {
+      document.documentElement.setAttribute(BG_ATTR, activePrefs.comfortBg);
     }
   };
   const scheduleSyncMode = () => {
@@ -2152,6 +2737,8 @@ function applyWebEnhancements(): void {
     modeObserver.disconnect();
     style.remove();
     document.documentElement.removeAttribute(MODE_ATTR);
+    document.documentElement.removeAttribute(PROSE_MODE_ATTR);
+    document.documentElement.removeAttribute(BG_ATTR);
   };
 }
 
@@ -2376,12 +2963,14 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 16;
+const FANFRAME_WEB_SINGLETON_VERSION = 17;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();
   // A hot reload can leave markers from an earlier, already detached observer.
   document.documentElement.removeAttribute(MODE_ATTR);
+  document.documentElement.removeAttribute(PROSE_MODE_ATTR);
+  document.documentElement.removeAttribute(BG_ATTR);
   for (const style of document.head.querySelectorAll(`style[${STYLE_ATTR}="true"]`)) style.remove();
   const navMarkers = SIDEBAR_NAV_ATTRS.map((attr) => `[${attr}]`).join(",");
   for (const el of document.body.querySelectorAll(navMarkers)) {
