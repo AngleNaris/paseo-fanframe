@@ -3,6 +3,7 @@ import {
   Icon,
   SettingsCard,
   SettingsSection,
+  SettingsSelect,
   SettingsSwitch,
   TextInput,
 } from "@getpaseo/plugin/client/ui";
@@ -11,11 +12,36 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { mediaAccessSettings } from "../shared/media";
 import {
   type FanframePrefs,
+  type FanframeXHighlightPreset,
+  type FanframeXHighlightScale,
+  type FanframeXHighlightVoice,
   readFanframePrefs,
   subscribeFanframePrefs,
   syncFanframeThemeMode,
   updateFanframePrefs,
 } from "./web";
+
+const XHIGHLIGHT_PRESET_OPTIONS: readonly { label: string; value: FanframeXHighlightPreset }[] = [
+  { label: "主从层级（推荐 · 句首重锚 + 句内递进降阶）", value: "hierarchy" },
+  { label: "自适应三档（意群循环染色）", value: "adaptive" },
+  { label: "自适应两档（轻交替）", value: "adaptive-v2" },
+  { label: "双句交替", value: "two-tone" },
+  { label: "仅数量与括号", value: "numbers" },
+];
+
+const XHIGHLIGHT_VOICE_OPTIONS: readonly { label: string; value: FanframeXHighlightVoice }[] = [
+  { label: "宋黑对位（推荐 · 黑体标题表格 + 宋体正文）", value: "editorial" },
+  { label: "跟随宿主默认字族", value: "auto" },
+  { label: "宋体长读（数据表保持黑体）", value: "serif" },
+  { label: "黑体通读（引用块切换衬线）", value: "sans" },
+];
+
+const XHIGHLIGHT_SCALE_OPTIONS: readonly { label: string; value: FanframeXHighlightScale }[] = [
+  { label: "均衡（推荐 · 行高 2.00）", value: "balanced" },
+  { label: "紧凑（行高 1.84）", value: "compact" },
+  { label: "舒展（行高 2.12）", value: "relaxed" },
+  { label: "聊天默认（行高 1.82）", value: "auto" },
+];
 
 function isAbsoluteDirInput(value: string): boolean {
   const trimmed = value.trim();
@@ -259,6 +285,95 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
+      <SettingsSection title="正文阅读与排版层级 · Prose & xHighLight">
+        <SettingsCard>
+          <SettingsSwitch
+            label="正文三档亮度分层"
+            value={prefs.proseLayering}
+            disabled={!isWeb}
+            onValueChange={(value) => {
+              setPrefs(updateFanframePrefs({ proseLayering: value }));
+            }}
+          />
+          <SettingsSwitch
+            label="试用 xHighLight（仅助手回复，关闭恢复经典染色）"
+            hint="启用句阶主从、朱墨领起、宋黑对位、块级体裁尺度与句级驻留提灯；开启后在下方展开微调项。"
+            value={prefs.xhighlightTrial}
+            disabled={!isWeb || !prefs.proseLayering}
+            onValueChange={(value) => {
+              setPrefs(updateFanframePrefs({ xhighlightTrial: value }));
+            }}
+          />
+          {prefs.xhighlightTrial ? (
+            <>
+              <SettingsSelect
+                label="句阶与色彩预设"
+                value={prefs.xhighlightPreset}
+                options={XHIGHLIGHT_PRESET_OPTIONS}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightPreset: value }));
+                }}
+              />
+              <SettingsSelect
+                label="字体声部对位"
+                value={prefs.xhighlightVoice}
+                options={XHIGHLIGHT_VOICE_OPTIONS}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightVoice: value }));
+                }}
+              />
+              <SettingsSelect
+                label="排版呼吸尺度"
+                value={prefs.xhighlightScale}
+                options={XHIGHLIGHT_SCALE_OPTIONS}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightScale: value }));
+                }}
+              />
+              <SettingsSwitch
+                label="话语领起朱墨锚点"
+                hint="点亮段首短标签（如「核心原则：」）与句首序列、论证路标（如「首先，」「换言之，」），跳过版本号与端口。"
+                value={prefs.xhighlightAnchors}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightAnchors: value }));
+                }}
+              />
+              <SettingsSwitch
+                label="块级体裁层级"
+                hint="启用 H1–H6 非对称章节留白、章首导语、降阶引用、紧凑列表与等宽数字表格。"
+                value={prefs.xhighlightBlockHierarchy}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightBlockHierarchy: value }));
+                }}
+              />
+              <SettingsSwitch
+                label="转折与条件微底提示"
+                hint="在「然而」「除非」等转折与条件词下铺低饱和淡底。"
+                value={prefs.xhighlightCues}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightCues: value }));
+                }}
+              />
+              <SettingsSwitch
+                label="句级提灯与琥珀驻留书签"
+                hint="悬停点亮当前句并柔和压暗非当前段；点击句子驻留琥珀书签，聚焦滚动区可按方向键逐句步进、Esc 取消。"
+                value={prefs.xhighlightLamp}
+                disabled={!isWeb || !prefs.proseLayering}
+                onValueChange={(value) => {
+                  setPrefs(updateFanframePrefs({ xhighlightLamp: value }));
+                }}
+              />
+            </>
+          ) : null}
+        </SettingsCard>
+      </SettingsSection>
+
       <SettingsSection title="桌面与网页端视觉增强 · Web / Desktop">
         <SettingsCard>
           <SettingsSwitch
@@ -275,22 +390,6 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
             disabled={!isWeb}
             onValueChange={(value) => {
               setPrefs(updateFanframePrefs({ markdownPalette: value }));
-            }}
-          />
-          <SettingsSwitch
-            label="正文三档亮度分层"
-            value={prefs.proseLayering}
-            disabled={!isWeb}
-            onValueChange={(value) => {
-              setPrefs(updateFanframePrefs({ proseLayering: value }));
-            }}
-          />
-          <SettingsSwitch
-            label="试用 xHighLight（仅助手回复，关闭恢复经典染色）"
-            value={prefs.xhighlightTrial}
-            disabled={!isWeb || !prefs.proseLayering}
-            onValueChange={(value) => {
-              setPrefs(updateFanframePrefs({ xhighlightTrial: value }));
             }}
           />
           <SettingsSwitch

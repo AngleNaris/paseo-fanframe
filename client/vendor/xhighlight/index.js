@@ -10,7 +10,8 @@ var DIM = 8;
 var TITLE = 9;
 var QUOTE = 10;
 var LIMIT = 11;
-var shades = { three: [BASE, STEP, DIM], two: [BASE, STEP], off: [BASE] };
+var ANCHOR = 13;
+var shades = { three: [BASE, STEP, DIM], hierarchy: [BASE, STEP, DIM], two: [BASE, STEP], off: [BASE] };
 var SPACE = String.raw`[ \t\u00a0\u202f]{0,3}`;
 var NUMBER = "(?:[0-9０-９]{1,3}(?:,[0-9０-９]{3})+|[0-9０-９]+)(?:[.．][0-9０-９]+)?(?:[eE][+＋−－-]?[0-9０-９]+)?";
 var UNIT = "(?:次/(?:分钟|秒)|毫秒|微秒|分钟|小时|千瓦时|[万亿千]?(?:元|次|条|字|人|个|台)|人民币|美元|公里|千米|厘米|公斤|千克|字节|百分点|天|周|秒|倍|帧|分|页|份|米|万|亿|[KMGT]i?B(?:/s)?|[kMGT]?bps|[kMG]?Hz|ms|μs|µs|ns|min|px|rem|em|fps|°C|℃|[％%‰]|km|kg|mg|[smhg])(?:/(?:年|月|天|小时))?";
@@ -40,6 +41,11 @@ var qualifierStart = /[除否不仅只禁得无未严失必切并尚务没避以
 var transition = /^(?:但是|然而|因此|另一方面|至于|不过|相反|与此同时|尽管如此|所以|however\b)/i;
 var transitionStart = /[但然因另至不相尽所h]/i;
 var cue = /^(?:但是|然而|因此|不过|相反|所以|除非|否则|仅限|只有|不得(?!不)|必须|禁止|总之|综上)/;
+var discourse = /^(?:首先|其次|再次|最后|第一|第二|第三|第四|第五|其一|其二|其三|其四|一方面|另一方面|第一步|第二步|第三步|第四步|换言之|换句话说|简言之|总而言之|综上所述|归根结底|具体而言|具体来说|举例来说)(?=[，、：:])/;
+var discourseEn = /^(?:First|Second|Third|Finally|In short|In summary|To summarize|For example|Specifically)(?=,\s|:\s)/;
+var topicLabel = /^(?:(?![^：]{0,6}[有是为含如说问答写想的了着过])[\u4e00-\u9fff]{2,6}：|(?:Note|Tip|Warning|Caution|Important|Summary|Conclusion|Result|TL;DR):(?=\s))(?![“"「『])/;
+var anchorLead = /[\u4e00-\u9fffFSTINWCR]/;
+var anchorHorizon = 16;
 var strong = /[。！？!?…]/;
 var punctuation = /[。！？!?…；;，,：:—.]/;
 var pairs = {
@@ -65,7 +71,7 @@ function entity(s, inside) {
   const start = cmp.length + (cmp ? gap.exec(s.slice(cmp.length))[0].length : 0);
   const a = endpoint.exec(s.slice(start));
   if (!a) {
-    const word = /^[a-zA-Z_][\w./:@+-]*/.exec(s)?.[0];
+    const word = /^[a-zA-Z_](?:[\w/:@+-]|\.(?=[\w/:@+-]))*/.exec(s)?.[0];
     return word ? { size: word.length, role: /[\d_/@:]/.test(word) ? 0 : -1 } : null;
   }
   let size = start + a[0].length;
@@ -98,12 +104,13 @@ function add(list, start, end, role) {
 var Rhythm = class {
   constructor(runs, levels = "three") {
     this.runs = runs;
-    this.shades = shades[levels];
+    this.hierarchical = levels === "hierarchy";
+    this.shades = shades[levels] || shades.three;
     this.parts = [];
     this.cuts = [];
     this.history = [];
     this.units = this.origin = this.glyphs = 0;
-    this.phase = 0;
+    this.phase = this.clause = 0;
   }
   write(s, e, role, units) {
     add(this.parts, s, e, role);
@@ -123,7 +130,8 @@ var Rhythm = class {
       prev.bonus ||= bonus;
       return;
     }
-    if (u - this.origin >= 12) this.cuts.push({ at, u, weight, bonus, glyphs: this.glyphs });
+    const floor = this.hierarchical && weight === 4 ? 8 : 12;
+    if (u - this.origin >= floor) this.cuts.push({ at, u, weight, bonus, glyphs: this.glyphs });
   }
   choose(final) {
     const n = this.units - this.origin;
@@ -131,7 +139,8 @@ var Rhythm = class {
     let best, score = -Infinity, distance = Infinity;
     for (const point of this.cuts) {
       const u = point.u - this.origin;
-      if (u < 12) continue;
+      const floor = this.hierarchical && point.weight === 4 ? 8 : 12;
+      if (u < floor) continue;
       if (u > n - 12) break;
       if (u > 36) {
         best ||= point;
@@ -148,12 +157,22 @@ var Rhythm = class {
     if (!best) return false;
     this.commit(best.at);
     this.origin = best.u;
-    this.cuts = this.cuts.filter((p) => p.u >= best.u + 12);
+    const after = this.cuts.filter((p) => p.u >= best.u + (this.hierarchical && p.weight === 4 ? 8 : 12));
+    this.cuts = after;
     this.history = this.history.filter((n2) => n2 > best.glyphs - 100);
     this.history.push(best.glyphs);
     if (this.history.length > 6) this.paused = true;
     if (this.history.length < 4) this.paused = false;
-    this.phase = this.paused ? 0 : (this.phase + 1) % this.shades.length;
+    if (this.hierarchical) {
+      const anchored = this.parts.some(([s, , k]) => s >= best.at && s <= best.at + 2 && k === ANCHOR);
+      const multiClause = after[0] && after[0].weight < 3;
+      if (this.paused) this.clause = 0;
+      else if (best.weight >= 3) this.clause = this.clause === 0 && !anchored && !multiClause ? 1 : 0;
+      else this.clause = this.clause === 0 ? 1 : this.clause === 1 ? 2 : 1;
+      this.phase = this.clause;
+    } else {
+      this.phase = this.paused ? 0 : (this.phase + 1) % this.shades.length;
+    }
     return true;
   }
   commit(end) {
@@ -178,16 +197,17 @@ var Rhythm = class {
     this.commit(Infinity);
     this.history.length = this.cuts.length = 0;
     this.origin = this.units = this.glyphs = 0;
-    this.phase = 0;
+    this.phase = this.clause = 0;
     this.paused = false;
   }
 };
 var Scanner = class _Scanner {
-  constructor({ numbers: numbers2 = "unit", brackets = "full", levels = "three", rhythm } = {}) {
+  constructor({ numbers: numbers2 = "unit", brackets = "full", levels = "three", rhythm, anchors } = {}) {
     this.reference = rhythm === "adaptive-v2";
     this.values = numbers2 !== "off";
     this.symbols = brackets !== "off";
     this.full = brackets === "full";
+    this.anchors = anchors ?? levels === "hierarchy";
     this.runs = [];
     this.cues = [];
     this.rhythm = new Rhythm(this.runs, levels);
@@ -197,13 +217,17 @@ var Scanner = class _Scanner {
     this.cursor = 0;
     this.read = 0;
     this.guard = false;
+    this.atStart = true;
+    this.lineStart = true;
+    this.prevTerm = false;
     this.skip = "";
     this.finished = false;
   }
-  boundary() {
+  boundary(line = false) {
     this.rhythm.close();
     this.stack.length = this.inside.length = 0;
-    this.guard = this.condition = this.whitespace = false;
+    this.guard = this.condition = this.whitespace = this.prevTerm = false;
+    this.atStart = this.lineStart = line;
   }
   // A closing delimiter can be well beyond the viewport lookahead.
   pendingPair(end) {
@@ -232,6 +256,8 @@ var Scanner = class _Scanner {
     this.inside.length = 0;
     if (this.reference) this.rhythm.close();
     else this.rhythm.advance(pos + 1 - pair.start);
+    if (this.prevTerm && /[」』”]/.test(c)) this.atStart = true;
+    this.prevTerm = false;
   }
   // A paste is a complete document now, but its last block can still grow.
   // Resolve only the pending state on a copy, retaining the live cursor.
@@ -265,12 +291,13 @@ var Scanner = class _Scanner {
           if (src.startsWith(this.skip, i)) {
             i += this.skip.length;
             this.skip = "";
+            this.atStart = this.lineStart = false;
             continue;
           }
         }
         if (c === "\n" || c === "\r") {
           if (this.skip.length < 3) this.skip = "";
-          this.boundary();
+          this.boundary(true);
         }
         i++;
         continue;
@@ -283,7 +310,9 @@ var Scanner = class _Scanner {
         this.overflow = false;
       }
       if (c === "\n" || c === "\r" || c === "\0") {
-        if (c !== "\0" || !this.stack.length) this.boundary();
+        if (c !== "\0") this.boundary(true);
+        else if (!this.stack.length) this.boundary(false);
+        else this.atStart = this.lineStart = false;
         i++;
         continue;
       }
@@ -294,6 +323,7 @@ var Scanner = class _Scanner {
         if (code) {
           if (!this.stack.length) this.rhythm.close();
           this.skip = "</" + code[1] + ">";
+          this.atStart = this.lineStart = false;
           i += code[0].length;
           continue;
         }
@@ -302,10 +332,12 @@ var Scanner = class _Scanner {
       if (openCode || c === "‘" || c === '"' || c === "$" && /[a-z\\]/i.test(src[i + 1])) {
         if (!this.stack.length) this.rhythm.close();
         this.skip = openCode ? src.startsWith(c.repeat(3), i) ? c.repeat(3) : src.startsWith(c + c, i) ? c + c : c : c === "‘" ? "’" : c;
+        this.atStart = this.lineStart = false;
         i += openCode ? this.skip.length : 1;
         continue;
       }
       if (pairMark.test(c)) {
+        this.atStart = this.lineStart = false;
         if (!pairs[c]) {
           this.closePair(c, pos);
         } else if (this.reference && c !== "(" && c !== "（") {
@@ -319,14 +351,16 @@ var Scanner = class _Scanner {
           const role = c === "《" ? TITLE : /[「『“]/.test(c) ? QUOTE : SYMBOL;
           this.stack.push({ close: pairs[c], start: pos, role, guard: this.guard, condition: this.condition });
           this.write(pos, pos + 1, BASE, 1, true);
+          this.prevTerm = false;
         }
         i++;
         continue;
       }
       const head = fieldStart.test(c), word = qualifierStart.test(c), topic = transitionStart.test(c);
-      if (head || word || topic || c === "总" || c === "综") {
+      const lead = this.anchors && this.atStart && !this.stack.length && anchorLead.test(c);
+      if (head || word || topic || lead || c === "总" || c === "综") {
         const probe = src.slice(i, i + candidateLimit);
-        if (!final && left < candidateLimit && !hardStop.test(probe)) break;
+        if (!final && (lead && left < anchorHorizon || left < candidateLimit && !hardStop.test(probe))) break;
         if (!this.stack.length && pos >= (this.lastCue ?? -24) + 24 && cue.test(probe)) {
           this.cues.push([pos, pos + 2, 12]);
           this.lastCue = pos;
@@ -334,6 +368,16 @@ var Scanner = class _Scanner {
         if (word && qualifier.test(probe)) {
           this.guard = true;
           this.condition ||= conditional.test(probe);
+        }
+        if (lead && !reserved.test(probe)) {
+          const hit = this.lineStart && topicLabel.exec(probe) || discourse.exec(probe) || discourseEn.exec(probe);
+          if (hit) {
+            const size = hit[0].length;
+            this.write(pos, pos + size, ANCHOR, size * (c.charCodeAt(0) < 128 ? 0.5 : 1));
+            this.atStart = this.lineStart = this.whitespace = this.prevTerm = false;
+            i += size;
+            continue;
+          }
         }
         if (topic && !this.guard && !this.stack.length && transition.test(probe)) this.rhythm.pause(pos, 1, true);
         if (head) {
@@ -355,22 +399,26 @@ var Scanner = class _Scanner {
               this.write(pos, pos + size, role, size / 2);
             }
             i += size;
-            this.whitespace = false;
+            this.atStart = this.lineStart = this.whitespace = this.prevTerm = false;
             continue;
           }
         }
       }
       if (punctuation.test(c) && !this.stack.length) {
         let j = i + 1;
-        while (j < src.length && /[。！？!?….]/.test(src[j]) && j - i < candidateLimit) j++;
+        while (j < src.length && (c === "—" ? src[j] === "—" : /[。！？!?….]/.test(src[j])) && j - i < candidateLimit) j++;
         if (!final && j >= src.length - 1 && j - i < candidateLimit) break;
         const terminal = strong.test(c) || c === "." && (!src[j] || /\s/.test(src[j]) || j - i > 1);
         this.write(pos, pos + j - i, this.guard ? BASE : -1, (j - i) * (c.charCodeAt(0) < 128 ? 0.5 : 1));
-        if (terminal || c === ";" || c === "；") this.guard = this.condition = false;
+        const sentenceEnd = terminal || c === ";" || c === "；";
+        if (sentenceEnd) this.guard = this.condition = false;
         else if (!this.condition && /[，,]/.test(c)) this.guard = false;
         if (!this.guard && (terminal || c !== ".")) {
-          this.rhythm.pause(pos + j - i, terminal ? 4 : /[;；]/.test(c) ? 3 : 2, /[但然因另至]/.test(src[j] || ""));
+          const weight = terminal ? 4 : /[;；]/.test(c) ? 3 : c === "—" && j - i > 1 ? 2.5 : 2;
+          this.rhythm.pause(pos + j - i, weight, /[但然因另至]/.test(src[j] || ""));
         }
+        this.atStart = sentenceEnd;
+        this.lineStart = this.prevTerm = false;
         i = j;
         continue;
       }
@@ -383,6 +431,10 @@ var Scanner = class _Scanner {
       const space = /[ \t]/.test(c);
       this.write(pos, pos + width, this.guard ? BASE : -1, space && this.whitespace ? 0 : c.charCodeAt(0) < 128 ? 0.5 : 1);
       this.whitespace = space;
+      if (!/[ \t\u00a0\u202f\u3000]/.test(c)) {
+        this.atStart = this.lineStart = false;
+        this.prevTerm = this.stack.length === 1 && strong.test(c);
+      }
       i += width;
     }
     this.cursor += i;
@@ -600,12 +652,93 @@ function rejoin(el) {
   }
   return true;
 }
+var OPEN_PAIRS = "（(《「『【[“‘";
+var CLOSE_PAIRS = "）)》」』】]”’";
+var TRAIL_CLOSERS = "”’」』）)】]";
+function sentences(text) {
+  const out = [];
+  if (!text) return out;
+  const n = text.length;
+  let start = 0, depth = 0, clauseQuote = false;
+  const push = (end) => {
+    let a = start, b = end;
+    while (a < b && (text[a] <= " " || /\s/.test(text[a]))) a++;
+    while (b > a && (text[b - 1] <= " " || /\s/.test(text[b - 1]))) b--;
+    if (a < b) out.push([a, b]);
+    start = end;
+    depth = 0;
+    clauseQuote = false;
+  };
+  for (let i = 0; i < n; i++) {
+    const c = text[i];
+    if (c === "\n" || c === "\r") {
+      push(i);
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      start = i + 1;
+      continue;
+    }
+    if (i === start && (c <= " " || /\s/.test(c))) {
+      start++;
+      continue;
+    }
+    if (OPEN_PAIRS.includes(c)) {
+      if (depth === 0) {
+        let p = i - 1;
+        while (p >= start && (text[p] <= " " || /\s/.test(text[p]))) p--;
+        clauseQuote = p < start || "：:,，".includes(text[p]);
+      }
+      depth++;
+      continue;
+    }
+    if (CLOSE_PAIRS.includes(c)) {
+      if (depth > 0) depth--;
+      if (depth === 0 && clauseQuote && i > start && "。！？!?".includes(text[i - 1])) {
+        while (i + 1 < n && TRAIL_CLOSERS.includes(text[i + 1])) i++;
+        if (i - start + 1 >= 6) push(i + 1);
+      }
+      continue;
+    }
+    if (depth > 0) continue;
+    const len = i - start + 1;
+    let split = false;
+    if ("。！？!?".includes(c)) {
+      while (i + 1 < n && "。！？!?…".includes(text[i + 1])) i++;
+      while (i + 1 < n && TRAIL_CLOSERS.includes(text[i + 1])) i++;
+      split = i - start + 1 >= 6;
+    } else if ("；;".includes(c) && len >= 12) {
+      while (i + 1 < n && TRAIL_CLOSERS.includes(text[i + 1])) i++;
+      split = true;
+    } else if (c === "." && len >= 6) {
+      let next = i + 1;
+      while (next < n && `"')\\]}”’」』`.includes(text[next])) next++;
+      if (next === n || /\s/.test(text[next])) {
+        const prefix = text.slice(Math.max(start, i - 12), i);
+        if (!/(?:^|[\s([{"'“‘])(?:v\d*|e\.g|i\.e|dr|mr|mrs|ms|prof|vs|etc|fig|no|inc|ltd|[a-z])$/i.test(prefix) && !(i + 1 < n && /\d$/.test(prefix) && /\d/.test(text[i + 1]))) {
+          i = next - 1;
+          split = true;
+        }
+      }
+    } else if ("，、：".includes(c) && len >= 120 && n - i > 24) {
+      split = true;
+    }
+    if (split) push(i + 1);
+  }
+  if (start < n) push(n);
+  return out;
+}
+var wheelPause = /* @__PURE__ */ new WeakMap();
+function pauseTail(view, ms = 360) {
+  if (ms > 0) wheelPause.set(view, (view.ownerDocument.defaultView?.performance || performance).now() + ms);
+  else wheelPause.delete(view);
+}
 function atTail(view) {
+  const now = (view.ownerDocument.defaultView?.performance || performance).now();
+  if ((wheelPause.get(view) || 0) > now) return false;
   const selection = view.ownerDocument.getSelection();
   return view.scrollHeight - view.scrollTop - view.clientHeight <= 3 && !(selection && !selection.isCollapsed && (view.contains(selection.anchorNode) || view.contains(selection.focusNode)));
 }
-function lantern(root, eligible, signal) {
-  let current = null, keyboard = false;
+function lantern(root, eligible, signal, focus) {
+  let current = null, sentence = -1, count = 0, pinned = false, keyboard = false;
   const original = root.getAttribute("tabindex");
   if (original === null) root.tabIndex = 0;
   function light(el) {
@@ -615,41 +748,103 @@ function lantern(root, eligible, signal) {
     current?.setAttribute("data-xhl-current", "");
     root.toggleAttribute("data-xhl-lit", !!el);
   }
+  function syncHit(hit) {
+    sentence = hit ? hit.index : -1;
+    count = hit ? hit.count : 0;
+  }
   function reset() {
     keyboard = false;
+    pinned = false;
+    sentence = -1;
+    count = 0;
+    root.removeAttribute("data-xhl-pinned");
     light(null);
+    focus?.(null);
   }
   root.addEventListener("pointermove", (e) => {
-    if (e.buttons || e.pointerType === "touch") return;
-    const el = e.target.closest("[data-xhl-block]");
+    if (pinned || e.buttons || e.pointerType === "touch") return;
+    const el = e.target.closest?.("[data-xhl-block]");
     if (eligible.has(el)) {
       keyboard = false;
       light(el);
+      syncHit(focus?.(el, { x: e.clientX, y: e.clientY }));
     }
   }, { signal });
-  root.addEventListener("pointerleave", () => {
-    if (!keyboard) reset();
+  root.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (e.target.closest?.('a,button,input,textarea,select,summary,label,[role=button],[role=link],[contenteditable]:not([contenteditable="false"]),[data-xhl-ignore]')) return;
+    const sel = root.ownerDocument.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    const el = e.target.closest?.("[data-xhl-block]");
+    if (!eligible.has(el)) {
+      if (pinned) reset();
+      return;
+    }
+    const prevEl = current, prevSentence = sentence, wasPinned = pinned;
+    light(el);
+    const hit = focus?.(el, { x: e.clientX, y: e.clientY });
+    if (wasPinned && prevEl === el && (!hit || hit.index === prevSentence)) {
+      reset();
+      return;
+    }
+    pinned = true;
+    keyboard = false;
+    syncHit(hit);
+    root.toggleAttribute("data-xhl-pinned", true);
   }, { signal });
-  root.addEventListener("focusout", reset, { signal });
+  root.addEventListener("pointerleave", () => {
+    if (!pinned && !keyboard) reset();
+  }, { signal });
+  root.addEventListener("focusout", () => {
+    if (!pinned) reset();
+  }, { signal });
   root.addEventListener("keydown", (e) => {
     if (e.target !== root || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    if (e.key === "Escape" && current) {
+    if (e.key === "Escape" && (current || pinned)) {
       reset();
       e.stopPropagation();
       return;
     }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const vertical = e.key === "ArrowDown" || e.key === "ArrowUp";
+    const horizontal = e.key === "ArrowRight" || e.key === "ArrowLeft";
+    if (!vertical && !horizontal) return;
     const items = [...eligible];
     if (!items.length) return;
     e.preventDefault();
     let index = items.indexOf(current);
-    if (index < 0) {
+    const firstVisible = () => {
       const top = Math.max(0, root.parentElement?.getBoundingClientRect().top || 0);
-      index = items.findIndex((el) => el.getBoundingClientRect().bottom > top);
-    } else index += e.key === "ArrowDown" ? 1 : -1;
+      const found = items.findIndex((el) => el.getBoundingClientRect().bottom > top);
+      return found < 0 ? 0 : found;
+    };
     keyboard = true;
-    light(items[Math.min(items.length - 1, Math.max(0, index))]);
-    current.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (vertical) {
+      if (index < 0) index = firstVisible();
+      else index = Math.min(items.length - 1, Math.max(0, index + (e.key === "ArrowDown" ? 1 : -1)));
+      light(items[index]);
+      const hit = focus?.(current, { index: 0, scroll: true });
+      syncHit(hit);
+      if (!hit) current.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return;
+    }
+    if (index < 0) {
+      light(items[firstVisible()]);
+      syncHit(focus?.(current, { index: 0, scroll: true }));
+      return;
+    }
+    if (sentence < 0 || !count) syncHit(focus?.(current, { index: 0 }));
+    const next = sentence + (e.key === "ArrowRight" ? 1 : -1);
+    if (next >= 0 && next < Math.max(1, count)) {
+      syncHit(focus?.(current, { index: next, scroll: true }));
+    } else if (next >= count && index + 1 < items.length) {
+      light(items[index + 1]);
+      syncHit(focus?.(current, { index: 0, scroll: true }));
+    } else if (next < 0 && index > 0) {
+      light(items[index - 1]);
+      syncHit(focus?.(current, { index: -1, scroll: true }));
+    } else {
+      syncHit(focus?.(current, { index: Math.max(0, sentence), scroll: true }));
+    }
   }, { signal });
   signal.addEventListener("abort", () => {
     reset();
@@ -678,14 +873,14 @@ function texture(document) {
 }
 
 // src/style.css
-var style_default = '@font-face {\n  font-family: "xhl-punctuation";\n  src: local("Noto Sans SC"), local("Source Han Sans SC"), local("PingFang SC");\n  unicode-range: U+2018-201F,U+3001-3002,U+3008-301B,U+FF01,U+FF08-FF09,U+FF0C,U+FF1A-FF1B,U+FF1F,U+FF3B,U+FF3D;\n}\n[data-xhl-theme="dark"] {\n  --xhl-base: #d6ccbc;\n  --xhl-surface: #1c1e23;\n  --xhl-bg: #212120;\n  --xhl-warm: #e4ded2;\n  --xhl-b: #9cb8dc;\n  --xhl-n: #ddbc86;\n  --xhl-t: #cbb9da;\n  --xhl-q: #a8ccc2;\n  --xhl-l: #c0d9f5;\n  --xhl-g: #f2ce8c;\n  --xhl-c: rgb(239 218 178 / 11%);\n  --xhl-s1: #b9afa0;\n  --xhl-s2: #a09787;\n  --xhl-d1: -.09;\n  --xhl-d2: -.17;\n  --xhl-mix1: 84%;\n  --xhl-mix2: 71%;\n  --xhl-fade: .84;\n}\n[data-xhl-theme="light"] {\n  --xhl-base: #1e222a;\n  --xhl-surface: #f7f8fa;\n  --xhl-bg: #f6f2e9;\n  --xhl-warm: #292925;\n  --xhl-b: #42658e;\n  --xhl-n: #815817;\n  --xhl-t: #694e79;\n  --xhl-q: #2f635d;\n  --xhl-l: #1e446d;\n  --xhl-g: #5d3a04;\n  --xhl-c: rgb(139 98 43 / 12%);\n  --xhl-s1: #40444d;\n  --xhl-s2: #5f646e;\n  --xhl-d1: .135;\n  --xhl-d2: .252;\n  --xhl-mix1: 80%;\n  --xhl-mix2: 68%;\n  --xhl-fade: .88;\n}\n[data-xhl-theme="dark"][data-xhl-paper] { --xhl-s1: #c7c1b5; --xhl-s2: #aea89d; }\n[data-xhl-theme="light"][data-xhl-paper] { --xhl-s1: #494943; --xhl-s2: #65645f; --xhl-d2: .232; }\n[data-xhl-theme="dark"][data-xhl-guard="off"] {\n  --xhl-d1: -.06; --xhl-d2: -.115; --xhl-s1: #c3b9a9; --xhl-s2: #b1a898;\n  --xhl-mix1: 80%; --xhl-mix2: 60%;\n}\n[data-xhl-theme="light"][data-xhl-guard="off"] {\n  --xhl-d1: .085; --xhl-d2: .17; --xhl-s1: #333740; --xhl-s2: #494e57;\n  --xhl-mix1: 76%; --xhl-mix2: 60%;\n}\n[data-xhl-theme] {\n  --xhl-primary: var(--xhl-ink,var(--xhl-base));\n  --xhl-step-ink: var(--xhl-s1);\n  --xhl-dim-ink: var(--xhl-s2);\n  --xhl-mid-ink: color-mix(in oklab,var(--xhl-primary) var(--xhl-mix1),var(--xhl-surface));\n  --xhl-soft-ink: color-mix(in oklab,var(--xhl-primary) var(--xhl-mix2),var(--xhl-surface));\n}\n@supports (color: oklch(from red l c h)) {\n  [data-xhl-theme] {\n    --xhl-step-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d1)) c h);\n    --xhl-dim-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d2)) c h);\n  }\n}\n[data-xhl-theme="dark"][data-xhl-rhythm="adaptive-v2"] { --xhl-step-ink: #beb4a4; --xhl-g: #decbad; }\n[data-xhl-theme="light"][data-xhl-rhythm="adaptive-v2"] { --xhl-step-ink: #41454e; --xhl-g: #2f1e06; }\n[data-xhl-theme][data-xhl-paper] {\n  --xhl-primary: var(--xhl-ink,var(--xhl-warm));\n  color: var(--xhl-primary);\n  background-color: var(--xhl-paper,var(--xhl-bg));\n}\n[data-xhl-theme][data-xhl-grain] { background-image: var(--xhl-tile); }\n[data-xhl-structure="on"] :where(h1,h2,h3,h4,h5,h6):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  color: var(--xhl-heading,var(--xhl-t));\n}\n[data-xhl-structure="on"] :where(blockquote):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  border-inline-start-color: var(--xhl-border,var(--xhl-b));\n}\n/* The registered ranges alone own the ink. No universal element color rules. */\n::highlight(xhl-bracket) { color: var(--xhl-bracket,var(--xhl-b)); }\n::highlight(xhl-number) { color: var(--xhl-number,var(--xhl-n)); }\n::highlight(xhl-bright) { color: var(--xhl-primary); }\n::highlight(xhl-step) { color: var(--xhl-step,var(--xhl-step-ink)); }\n::highlight(xhl-dim) { color: var(--xhl-dim,var(--xhl-dim-ink)); }\n::highlight(xhl-soft) { color: var(--xhl-soft,var(--xhl-soft-ink)); }\n::highlight(xhl-mid) { color: var(--xhl-mid,var(--xhl-mid-ink)); }\n::highlight(xhl-title) { color: var(--xhl-title,var(--xhl-t)); }\n::highlight(xhl-quote) { color: var(--xhl-quote,var(--xhl-q)); }\n::highlight(xhl-limit) { color: var(--xhl-limit,var(--xhl-l)); }\n::highlight(xhl-guarded) { color: var(--xhl-guarded,var(--xhl-g)); }\n::highlight(xhl-cue) { background-color: var(--xhl-cue,var(--xhl-c)); }\n[data-xhl-block][data-xhl-type] {\n  line-height: var(--xhl-leading,2);\n  max-inline-size: var(--xhl-width,38em);\n  font-family: "xhl-punctuation",var(--xhl-font,system-ui,sans-serif);\n}\np[data-xhl-block][data-xhl-type]:not(:last-child) { margin-block-end: var(--xhl-gap,1.25em); }\n[data-xhl-block][data-xhl-spacing] { text-autospace: normal; }\n[data-xhl-block][data-xhl-trim] { text-spacing-trim: trim-start; }\n[data-xhl-block]:is([data-xhl-spacing],[data-xhl-trim]) :is(a,code,kbd,pre,samp,button) {\n  text-autospace: no-autospace;\n  text-spacing-trim: space-all;\n}\n/* A block element would add synthetic newlines to native selections. Keep\n   completed groups inline and isolate their lines from tail reflow. */\n[data-xhl-theme] [data-xhl-break] {\n  display: inline-block;\n  inline-size: 100%;\n  vertical-align: top;\n  margin-block-end: var(--xhl-breath,.65em);\n}\n[data-xhl-lit] [data-xhl-block]:not([data-xhl-current]):not(:has([data-xhl-current])) { opacity: var(--xhl-fade); }\n@media (prefers-reduced-motion: no-preference) {\n  [data-xhl-lamp] [data-xhl-block] { transition: opacity 140ms ease; }\n  [data-xhl-flow][data-xhl-live] > p[data-xhl-block]:last-child { animation: xhl-arrive 150ms ease-out; }\n}\n@keyframes xhl-arrive { from { opacity: .84; } }\n@media print, (forced-colors: active) {\n  [data-xhl-theme][data-xhl-grain] { background-image: none; }\n  [data-xhl-lit] [data-xhl-block] { opacity: 1 !important; }\n}\n';
+var style_default = '@font-face {\n  font-family: "xhl-punctuation";\n  src: local("Noto Sans SC"), local("Noto Sans CJK SC"), local("Source Han Sans SC"), local("Source Han Sans CN"), local("Source Han Sans"), local("PingFang SC"), local("Hiragino Sans GB");\n  unicode-range: U+2018-201F,U+3001-3002,U+3008-301B,U+FF01,U+FF08-FF09,U+FF0C,U+FF1A-FF1B,U+FF1F,U+FF3B,U+FF3D;\n}\n@font-face {\n  font-family: "xhl-punctuation-serif";\n  src: local("Noto Serif SC"), local("Noto Serif CJK SC"), local("Source Han Serif SC"), local("Source Han Serif CN"), local("Source Han Serif"), local("Songti SC"), local("Hiragino Mincho ProN");\n  unicode-range: U+2018-201F,U+3001-3002,U+3008-301B,U+FF01,U+FF08-FF09,U+FF0C,U+FF1A-FF1B,U+FF1F,U+FF3B,U+FF3D;\n}\n[data-xhl-theme="dark"] {\n  --xhl-base: #d6ccbc;\n  --xhl-surface: #1c1e23;\n  --xhl-bg: #212120;\n  --xhl-warm: #e4ded2;\n  --xhl-b: #9cb8dc;\n  --xhl-n: #ddbc86;\n  --xhl-t: #cbb9da;\n  --xhl-q: #a8ccc2;\n  --xhl-l: #c0d9f5;\n  --xhl-g: #f2ce8c;\n  --xhl-a: #e5bfb2;\n  --xhl-h1: #c2d2e8;\n  --xhl-h2: #a9d0cf;\n  --xhl-h4: #d8cfc2;\n  --xhl-strong-ink: #cfbcea;\n  --xhl-em-ink: #dbb1c0;\n  --xhl-quote-ink: #c2cad6;\n  --xhl-quote-fill: rgb(156 184 220 / 7%);\n  --xhl-marker-ink: #d2b489;\n  --xhl-caption-ink: #9b958b;\n  --xhl-rule-ink: rgb(214 204 188 / 14%);\n  --xhl-c: rgb(239 218 178 / 11%);\n  --xhl-f: rgb(228 210 178 / 8.5%);\n  --xhl-fp: rgb(238 202 142 / 15.5%);\n  --xhl-s1: #b9afa0;\n  --xhl-s2: #a09787;\n  --xhl-d1: -.09;\n  --xhl-d2: -.17;\n  --xhl-mix1: 84%;\n  --xhl-mix2: 71%;\n  --xhl-fade: .84;\n}\n[data-xhl-theme="light"] {\n  --xhl-base: #1e222a;\n  --xhl-surface: #f7f8fa;\n  --xhl-bg: #f6f2e9;\n  --xhl-warm: #292925;\n  --xhl-b: #42658e;\n  --xhl-n: #815817;\n  --xhl-t: #694e79;\n  --xhl-q: #2f635d;\n  --xhl-l: #1e446d;\n  --xhl-g: #5d3a04;\n  --xhl-a: #7c3a2d;\n  --xhl-h1: #2b496e;\n  --xhl-h2: #285a5b;\n  --xhl-h4: #2f3540;\n  --xhl-strong-ink: #52357c;\n  --xhl-em-ink: #7a3650;\n  --xhl-quote-ink: #434d5c;\n  --xhl-quote-fill: rgb(66 101 142 / 6%);\n  --xhl-marker-ink: #7a5826;\n  --xhl-caption-ink: #5d6470;\n  --xhl-rule-ink: rgb(30 34 42 / 12%);\n  --xhl-c: rgb(139 98 43 / 12%);\n  --xhl-f: rgb(136 98 42 / 7.5%);\n  --xhl-fp: rgb(168 112 32 / 14%);\n  --xhl-s1: #40444d;\n  --xhl-s2: #5f646e;\n  --xhl-d1: .135;\n  --xhl-d2: .252;\n  --xhl-mix1: 80%;\n  --xhl-mix2: 68%;\n  --xhl-fade: .88;\n}\n[data-xhl-theme="dark"][data-xhl-paper] { --xhl-s1: #c7c1b5; --xhl-s2: #aea89d; }\n[data-xhl-theme="light"][data-xhl-paper] { --xhl-s1: #494943; --xhl-s2: #65645f; --xhl-d2: .232; }\n[data-xhl-theme="dark"][data-xhl-guard="off"] {\n  --xhl-d1: -.06; --xhl-d2: -.115; --xhl-s1: #c3b9a9; --xhl-s2: #b1a898;\n  --xhl-mix1: 80%; --xhl-mix2: 60%;\n}\n[data-xhl-theme="light"][data-xhl-guard="off"] {\n  --xhl-d1: .085; --xhl-d2: .17; --xhl-s1: #333740; --xhl-s2: #494e57;\n  --xhl-mix1: 76%; --xhl-mix2: 60%;\n}\n[data-xhl-theme] {\n  --xhl-primary: var(--xhl-ink,var(--xhl-base));\n  --xhl-step-ink: var(--xhl-s1);\n  --xhl-dim-ink: var(--xhl-s2);\n  --xhl-mid-ink: color-mix(in oklab,var(--xhl-primary) var(--xhl-mix1),var(--xhl-surface));\n  --xhl-soft-ink: color-mix(in oklab,var(--xhl-primary) var(--xhl-mix2),var(--xhl-surface));\n  --xhl-sans-stack: "PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;\n  --xhl-serif-stack: "Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","Source Han Serif CN","Songti SC","Hiragino Mincho ProN",Georgia,"Times New Roman","DengXian","Microsoft YaHei UI",serif;\n  --xhl-focus-bg: var(--xhl-focus,var(--xhl-f));\n}\n[data-xhl-theme][data-xhl-pinned] {\n  --xhl-focus-bg: var(--xhl-focus-pin,var(--xhl-fp));\n}\n[data-xhl-voice="sans"] {\n  --xhl-punct: "xhl-punctuation";\n  --xhl-head-punct: "xhl-punctuation";\n  --xhl-body-font: var(--xhl-sans,var(--xhl-sans-stack));\n  --xhl-heading-font: var(--xhl-sans,var(--xhl-sans-stack));\n  --xhl-quote-font: "xhl-punctuation-serif",var(--xhl-serif,var(--xhl-serif-stack));\n}\n[data-xhl-voice="serif"] {\n  --xhl-punct: "xhl-punctuation-serif";\n  --xhl-head-punct: "xhl-punctuation-serif";\n  --xhl-body-font: var(--xhl-serif,var(--xhl-serif-stack));\n  --xhl-heading-font: var(--xhl-serif,var(--xhl-serif-stack));\n  --xhl-quote-font: "xhl-punctuation-serif",var(--xhl-serif,var(--xhl-serif-stack));\n  --xhl-tracking: .012em;\n}\n[data-xhl-voice="editorial"] {\n  --xhl-punct: "xhl-punctuation-serif";\n  --xhl-head-punct: "xhl-punctuation";\n  --xhl-body-font: var(--xhl-serif,var(--xhl-serif-stack));\n  --xhl-heading-font: var(--xhl-sans,var(--xhl-sans-stack));\n  --xhl-quote-font: "xhl-punctuation",var(--xhl-sans,var(--xhl-sans-stack));\n  --xhl-tracking: .012em;\n}\n[data-xhl-scale="compact"] {\n  --xhl-width: 34em;\n  --xhl-leading: 1.84;\n  --xhl-tracking: .003em;\n  --xhl-gap: 1.05em;\n  --xhl-breath: .52em;\n  --xhl-list-leading: 1.72;\n  --xhl-list-gap: .36em;\n  --xhl-section-gap: 1.55em;\n}\n[data-xhl-scale="balanced"] {\n  --xhl-width: 38em;\n  --xhl-leading: 2;\n  --xhl-tracking: .008em;\n  --xhl-gap: 1.25em;\n  --xhl-breath: .65em;\n  --xhl-list-leading: 1.82;\n  --xhl-list-gap: .45em;\n  --xhl-section-gap: 1.85em;\n}\n[data-xhl-scale="relaxed"] {\n  --xhl-width: 42em;\n  --xhl-leading: 2.12;\n  --xhl-tracking: .014em;\n  --xhl-gap: 1.45em;\n  --xhl-breath: .78em;\n  --xhl-list-leading: 1.92;\n  --xhl-list-gap: .56em;\n  --xhl-section-gap: 2.15em;\n}\n:is([data-xhl-voice="serif"],[data-xhl-voice="editorial"])[data-xhl-scale="balanced"] {\n  --xhl-tracking: .012em;\n}\n@supports (color: oklch(from red l c h)) {\n  [data-xhl-theme] {\n    --xhl-step-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d1)) c h);\n    --xhl-dim-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d2)) c h);\n  }\n}\n[data-xhl-theme="dark"][data-xhl-rhythm="adaptive-v2"] { --xhl-step-ink: #beb4a4; --xhl-g: #decbad; }\n[data-xhl-theme="light"][data-xhl-rhythm="adaptive-v2"] { --xhl-step-ink: #41454e; --xhl-g: #2f1e06; }\n[data-xhl-theme][data-xhl-paper] {\n  --xhl-primary: var(--xhl-ink,var(--xhl-warm));\n  color: var(--xhl-primary);\n  background-color: var(--xhl-paper,var(--xhl-bg));\n}\n[data-xhl-theme][data-xhl-grain] { background-image: var(--xhl-tile); }\n[data-xhl-structure="on"] :where(h1):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  color: var(--xhl-heading-1,var(--xhl-heading,var(--xhl-h1)));\n}\n[data-xhl-structure="on"] :where(h2):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  color: var(--xhl-heading-2,var(--xhl-heading,var(--xhl-h2)));\n}\n[data-xhl-structure="on"] :where(h3):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  color: var(--xhl-heading,var(--xhl-t));\n}\n[data-xhl-structure="on"] :where(h4,h5,h6):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  color: var(--xhl-heading-4,var(--xhl-heading,var(--xhl-h4)));\n}\n[data-xhl-structure="on"] :where(strong,b):not(:where(h1 *,h2 *,h3 *,h4 *,h5 *,h6 *,a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  color: var(--xhl-strong,var(--xhl-strong-ink));\n}\n[data-xhl-structure="on"] :where(em,i):not(:where(h1 *,h2 *,h3 *,h4 *,h5 *,h6 *,a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  color: var(--xhl-emphasis,var(--xhl-em-ink));\n}\n[data-xhl-structure="on"] :where(blockquote):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  border-inline-start-color: var(--xhl-border,var(--xhl-b));\n  color: var(--xhl-blockquote,var(--xhl-quote-ink));\n  background-color: var(--xhl-quote-bg,var(--xhl-quote-fill));\n}\n[data-xhl-structure="on"] :where(li):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *))::marker {\n  color: var(--xhl-marker,var(--xhl-marker-ink));\n}\n[data-xhl-structure="on"] :where(figcaption,small):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  color: var(--xhl-caption,var(--xhl-caption-ink));\n}\n/* The registered ranges alone own the ink. No universal element color rules. */\n::highlight(xhl-bracket) { color: var(--xhl-bracket,var(--xhl-b)); }\n::highlight(xhl-number) { color: var(--xhl-number,var(--xhl-n)); }\n::highlight(xhl-bright) { color: var(--xhl-primary); }\n::highlight(xhl-step) { color: var(--xhl-step,var(--xhl-step-ink)); }\n::highlight(xhl-dim) { color: var(--xhl-dim,var(--xhl-dim-ink)); }\n::highlight(xhl-soft) { color: var(--xhl-soft,var(--xhl-soft-ink)); }\n::highlight(xhl-mid) { color: var(--xhl-mid,var(--xhl-mid-ink)); }\n::highlight(xhl-title) { color: var(--xhl-title,var(--xhl-t)); }\n::highlight(xhl-quote) { color: var(--xhl-quote,var(--xhl-q)); }\n::highlight(xhl-limit) { color: var(--xhl-limit,var(--xhl-l)); }\n::highlight(xhl-guarded) { color: var(--xhl-guarded,var(--xhl-g)); }\n::highlight(xhl-anchor) { color: var(--xhl-anchor,var(--xhl-a)); }\n::highlight(xhl-cue) { background-color: var(--xhl-cue,var(--xhl-c)); }\n::highlight(xhl-focus) { background-color: var(--xhl-focus-bg); }\n[data-xhl-block]:is([data-xhl-type],[data-xhl-trim]),\n[data-xhl-voice] [data-xhl-block] {\n  font-family: var(--xhl-punct,"xhl-punctuation"),var(--xhl-body-font,var(--xhl-font,system-ui,sans-serif));\n}\n[data-xhl-block][data-xhl-type] {\n  line-height: var(--xhl-leading,2);\n  letter-spacing: var(--xhl-tracking,.008em);\n  max-inline-size: var(--xhl-width,38em);\n}\np[data-xhl-block][data-xhl-type]:not(:last-child) { margin-block-end: var(--xhl-gap,1.25em); }\n:is(td,th)[data-xhl-block][data-xhl-type] {\n  line-height: 1.58;\n  letter-spacing: 0;\n  max-inline-size: none;\n  font-variant-numeric: tabular-nums;\n}\n[data-xhl-voice] :is(td,th)[data-xhl-block] {\n  font-family: "xhl-punctuation",var(--xhl-sans,var(--xhl-sans-stack));\n}\n:is([data-xhl-voice],[data-xhl-hierarchy]:has([data-xhl-type],[data-xhl-trim])) :where(h1,h2,h3,h4,h5,h6):not(:where(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-family: var(--xhl-head-punct,"xhl-punctuation"),var(--xhl-heading-font,var(--xhl-font,system-ui,sans-serif));\n}\n[data-xhl-voice="editorial"] dt[data-xhl-block]:not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-family: "xhl-punctuation",var(--xhl-heading-font);\n}\n[data-xhl-voice] :where(blockquote):not(:where([data-xhl-ignore],[data-xhl-ignore] *)),\n[data-xhl-voice] :where(blockquote) p[data-xhl-block]:not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-family: var(--xhl-quote-font);\n}\n[data-xhl-hierarchy] :where(h1):not(:where(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-size: var(--xhl-h1-size,1.46em);\n  font-weight: 650;\n  line-height: 1.35;\n  letter-spacing: -.005em;\n  margin-block: 0 .85em;\n  padding-block-end: .32em;\n  border-block-end: 1px solid var(--xhl-rule,var(--xhl-rule-ink));\n  max-inline-size: calc(var(--xhl-width,38em) / 1.46);\n}\n[data-xhl-hierarchy] :where(h2):not(:where(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-size: var(--xhl-h2-size,1.2em);\n  font-weight: 620;\n  line-height: 1.42;\n  letter-spacing: .005em;\n  margin-block: var(--xhl-section-gap,1.85em) .65em;\n  padding-block-end: .24em;\n  border-block-end: 1px solid var(--xhl-rule,var(--xhl-rule-ink));\n  max-inline-size: calc(var(--xhl-width,38em) / 1.2);\n}\n[data-xhl-hierarchy] :where(h3):not(:where(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-size: var(--xhl-h3-size,1.07em);\n  font-weight: 600;\n  line-height: 1.48;\n  letter-spacing: .01em;\n  margin-block: calc(var(--xhl-section-gap,1.85em) * .76) .45em;\n  max-inline-size: calc(var(--xhl-width,38em) / 1.07);\n}\n[data-xhl-hierarchy] :where(h4,h5,h6):not(:where(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-size: var(--xhl-h4-size,1em);\n  font-weight: 620;\n  line-height: 1.52;\n  letter-spacing: .015em;\n  margin-block: 1.3em .4em;\n  max-inline-size: var(--xhl-width,38em);\n}\n[data-xhl-hierarchy] > :where(h1,h2,h3,h4,h5,h6):first-child { margin-block-start: 0; }\n[data-xhl-hierarchy] :where(h1,h2,h3) + :where(h2,h3,h4) { margin-block-start: .55em; }\np[data-xhl-block][data-xhl-hierarchy]:where(h1 + p,[data-xhl-lead]):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-size: var(--xhl-lead-size,1.035em);\n  line-height: var(--xhl-lead-leading,1.92);\n  max-inline-size: calc(var(--xhl-width,38em) / 1.035);\n}\np[data-xhl-block][data-xhl-hierarchy]:where(h1 + p,[data-xhl-lead]):not(:last-child):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {\n  margin-block-end: calc(var(--xhl-gap,1.25em) * 1.12);\n}\n[data-xhl-hierarchy] :where(blockquote):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {\n  font-size: .95em;\n  line-height: 1.82;\n  margin-block: 1.35em;\n  padding: .55em 1.05em;\n  max-inline-size: calc(var(--xhl-width,38em) / .95);\n}\n[data-xhl-hierarchy] :where(blockquote) p[data-xhl-block] {\n  line-height: 1.82;\n  max-inline-size: none;\n}\n[data-xhl-hierarchy] :where(blockquote) p[data-xhl-block]:not(:last-child) {\n  margin-block-end: .75em;\n}\n[data-xhl-hierarchy] :where(ul,ol):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {\n  margin-block: 0 var(--xhl-gap,1.25em);\n  max-inline-size: var(--xhl-width,38em);\n}\nli[data-xhl-block][data-xhl-hierarchy] {\n  line-height: var(--xhl-list-leading,1.82);\n}\nli[data-xhl-block][data-xhl-hierarchy]:not(:last-child) {\n  margin-block-end: var(--xhl-list-gap,.45em);\n}\nli[data-xhl-block][data-xhl-hierarchy]::marker {\n  font-variant-numeric: tabular-nums;\n}\n[data-xhl-hierarchy] :where(dl):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {\n  margin-block: 0 var(--xhl-gap,1.25em);\n  max-inline-size: var(--xhl-width,38em);\n}\ndt[data-xhl-block][data-xhl-hierarchy] {\n  font-size: .96em;\n  font-weight: 600;\n  line-height: 1.55;\n  letter-spacing: .01em;\n  margin-block-end: .22em;\n}\ndd[data-xhl-block][data-xhl-hierarchy] {\n  line-height: var(--xhl-list-leading,1.82);\n  margin-inline-start: 1.25em;\n}\ndd[data-xhl-block][data-xhl-hierarchy]:not(:last-child) {\n  margin-block-end: .75em;\n}\nth[data-xhl-block][data-xhl-hierarchy] {\n  font-weight: 600;\n  letter-spacing: .015em;\n}\n[data-xhl-hierarchy] :where(strong,b):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  font-weight: 600;\n  letter-spacing: .012em;\n}\n[data-xhl-hierarchy] :where(figcaption,small):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {\n  font-size: .875em;\n  line-height: 1.62;\n}\n[data-xhl-block][data-xhl-spacing] { text-autospace: normal; }\n[data-xhl-block][data-xhl-trim] {\n  text-spacing-trim: trim-start;\n  hanging-punctuation: first allow-end;\n}\n@supports not (text-spacing-trim: trim-start) {\n  [data-xhl-block][data-xhl-trim] { font-feature-settings: "chws" 1; }\n}\n[data-xhl-block]:is([data-xhl-type],[data-xhl-spacing],[data-xhl-trim]) :is(a,code,kbd,pre,samp,button) {\n  letter-spacing: normal;\n  text-autospace: no-autospace;\n  text-spacing-trim: space-all;\n  hanging-punctuation: none;\n  font-feature-settings: normal;\n}\n/* A block element would add synthetic newlines to native selections. Keep\n   completed groups inline and isolate their lines from tail reflow. */\n[data-xhl-theme] [data-xhl-break] {\n  display: inline-block;\n  inline-size: 100%;\n  vertical-align: top;\n  margin-block-end: var(--xhl-breath,.65em);\n}\n[data-xhl-lit] [data-xhl-block]:not([data-xhl-current]):not(:has([data-xhl-current])) { opacity: var(--xhl-fade); }\n@media (prefers-reduced-motion: no-preference) {\n  [data-xhl-lamp] [data-xhl-block] { transition: opacity 140ms ease; }\n  [data-xhl-flow][data-xhl-live] > p[data-xhl-block]:last-child { animation: xhl-arrive 150ms ease-out; }\n}\n@keyframes xhl-arrive { from { opacity: .84; } }\n@media print, (forced-colors: active) {\n  [data-xhl-theme][data-xhl-grain] { background-image: none; }\n  [data-xhl-lit] [data-xhl-block] { opacity: 1 !important; }\n  ::highlight(xhl-focus) { background-color: transparent; }\n}\n';
 
 // src/engine.js
 var engines = /* @__PURE__ */ new WeakMap();
 function engine(document) {
   if (engines.has(document)) return engines.get(document);
   const window = document.defaultView;
-  const { CSS, Highlight, StaticRange, Node, ResizeObserver, performance } = window;
+  const { CSS, Highlight, StaticRange, Node, ResizeObserver, performance: performance2 } = window;
   const media = (query) => window.matchMedia(query);
   const requestAnimationFrame = (fn) => window.requestAnimationFrame(fn);
   const cancelAnimationFrame = (id) => window.cancelAnimationFrame(id);
@@ -705,7 +900,9 @@ function engine(document) {
     "title",
     "quote",
     "limit",
-    "cue"
+    "cue",
+    "anchor",
+    "focus"
   ];
   const channels = /* @__PURE__ */ new Map();
   const roots = /* @__PURE__ */ new Set();
@@ -737,6 +934,7 @@ function engine(document) {
     if (!ch) {
       ch = new Highlight();
       if (k === 12) ch.priority = -1;
+      else if (k === 14) ch.priority = -2;
       channels.set(k, ch);
       CSS.highlights.set(prefix + roles[k], ch);
     }
@@ -774,6 +972,34 @@ function engine(document) {
     }
     if (!el.closest(EXCLUDE) && (!adaptive2 || !el.closest(AUTHOR))) visit(el, !!el.closest(AUTHOR));
     return { text, leaves };
+  }
+  function collectFocus(el, BLOCK, EXCLUDE) {
+    let text = "";
+    const leaves = [];
+    const byNode = /* @__PURE__ */ new Map();
+    function visit(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.length) {
+          const leaf = { node, base: text.length, length: node.length };
+          leaves.push(leaf);
+          byNode.set(node, leaf);
+          text += node.data;
+        }
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node !== el && node.matches(BLOCK + ",br")) {
+        text += "\n";
+        return;
+      }
+      if (node.matches(EXCLUDE)) {
+        text += "\0";
+        return;
+      }
+      for (let child = node.firstChild; child; child = child.nextSibling) visit(child);
+    }
+    if (!el.closest(EXCLUDE)) visit(el);
+    return { text, leaves, byNode, sentences: sentences(text) };
   }
   function lowerBound(runs, offset) {
     let lo = 0, hi = runs.length;
@@ -825,6 +1051,7 @@ function engine(document) {
   function patch(block, plan, start, end, full, cues, options) {
     const next = /* @__PURE__ */ new Map(), old = block.active;
     const lists = [plan.runs, plan.preview];
+    if (plan.anchors && options.anchors) lists.push(plan.anchors);
     if (cues) {
       lists.push(plan.scanner?.cues ?? plan.cues);
       if (plan.preview) lists.push(plan.scanner.previewCues);
@@ -832,9 +1059,11 @@ function engine(document) {
     for (const list of lists) {
       if (!list?.length) continue;
       let l = lowerLeaf(plan.leaves, start);
+      const hideAnchors = options.anchors === false || options.levels !== "hierarchy" && !options.anchors;
       for (let r = lowerBound(list, start); r < list.length; r++) {
-        const [a, b, k] = list[r];
+        const [a, b, raw] = list[r];
         if (a >= end) break;
+        const k = raw === 13 && hideAnchors ? 3 : raw;
         if (!full && k === 3) continue;
         if (k === 9 && options.titles === false || k === 10 && options.quotes === false || k === 11 && options.limits === false) continue;
         while (l < plan.leaves.length && plan.leaves[l].base + plan.leaves[l].length <= a) l++;
@@ -860,7 +1089,7 @@ function engine(document) {
     if (frame || document.hidden || !roots.size) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const until = performance.now() + 3;
+      const until = performance2.now() + 3;
       for (const root of roots) if (!root.manual) root.paint(until);
     });
   }
@@ -878,6 +1107,7 @@ function engine(document) {
       this.full = full;
       this.manual = manual;
       this.blocks = /* @__PURE__ */ new Map();
+      this.focused = { el: null, index: -1, count: 0, ranges: [] };
       this.scans = this.characters = 0;
       if (!roots.size) listen();
       roots.add(this);
@@ -886,15 +1116,16 @@ function engine(document) {
       this.observer?.observe(root);
     }
     configure(options) {
-      if (this.options && ["titles", "quotes", "limits"].some((k) => this.options[k] !== options[k])) {
+      if (this.options && ["titles", "quotes", "limits", "anchors"].some((k) => this.options[k] !== options[k])) {
         for (const block of this.blocks.values()) block.window = null;
       }
       this.options = { ...options };
       this.adaptive = options.rhythm === "adaptive" || options.rhythm === "adaptive-v2";
       const levels = this.adaptive ? options.levels ?? "three" : options.rhythm;
-      this.key = [options.numbers, options.brackets, options.rhythm, levels].join("/");
+      this.scanAnchors = this.adaptive ? levels === "hierarchy" || !!options.anchors : !!options.anchors;
+      this.key = [options.numbers, options.brackets, options.rhythm, levels, this.adaptive && this.scanAnchors].join("/");
       this.cues = !!options.comfort?.cues;
-      this.on = this.cues || [options.numbers, options.brackets, levels].some((v) => v !== "off");
+      this.on = this.cues || this.scanAnchors && options.anchors !== false || [options.numbers, options.brackets, levels].some((v) => v !== "off");
       const groups = !!options.comfort?.groups;
       if (groups && !this.groups) {
         for (const block of this.blocks.values()) this.separate(block);
@@ -903,12 +1134,17 @@ function engine(document) {
         for (const block of this.blocks.values()) if (rejoin(block.el)) this.invalidate(block);
       }
       this.groups = groups;
+      if (!options.comfort?.lamp) this.clearFocus();
+      else if (this.focused.el && this.blocks.has(this.focused.el) && !this.focused.ranges.length) {
+        this.focus(this.focused.el, { index: this.focused.index, force: true });
+      }
       if (!this.manual) schedule();
     }
     separate(block) {
       const nodes = separate(block.el);
       if (!nodes) return;
       block.window = null;
+      block.focusPlan = null;
       for (const p of block.plans.values()) {
         const last = p.leaves.at(-1);
         if (last?.node !== nodes[0]) continue;
@@ -919,10 +1155,13 @@ function engine(document) {
           base2 += node.length;
         }
       }
+      if (this.focused.el === block.el) this.focus(block.el, { index: this.focused.index, force: true });
     }
     invalidate(block) {
       clear(block);
       block.plans.clear();
+      block.focusPlan = null;
+      if (this.focused.el === block.el) this.dropFocusRanges();
     }
     index(streaming = false) {
       const current = /* @__PURE__ */ new Map();
@@ -937,9 +1176,13 @@ function engine(document) {
       }
       for (const [el, b] of this.blocks) if (!current.has(el)) {
         clear(b);
+        if (this.focused.el === el) this.clearFocus();
         if (this.groups) rejoin(el);
       }
       this.blocks = current;
+      if (this.focused.el && current.has(this.focused.el) && !this.focused.ranges.length) {
+        this.focus(this.focused.el, { index: this.focused.index, force: true });
+      }
       if (!this.manual) schedule();
     }
     // Called after appendData, before paint. Other edits replace only the changed paragraph.
@@ -952,6 +1195,7 @@ function engine(document) {
       }
       block.streaming = streaming;
       block.window = null;
+      block.focusPlan = null;
       if (this.estimate && !streaming && this.options.comfort?.type) {
         el.style.setProperty("--xhl-estimated-height", Math.ceil(el.textContent.length / 38) + "lh");
       }
@@ -970,13 +1214,143 @@ function engine(document) {
         }
       }
       if (this.groups) this.separate(block);
+      if (this.focused.el === el) this.focus(el, { index: this.focused.index, force: true });
       if (!this.manual) schedule();
+    }
+    dropFocusRanges() {
+      const ch = channels.get(14);
+      if (ch) for (const range of this.focused.ranges) ch.delete(range);
+      this.focused.ranges = [];
+    }
+    clearFocus() {
+      this.dropFocusRanges();
+      this.focused = { el: null, index: -1, count: 0, ranges: [] };
+    }
+    scrollSentence(el, ranges) {
+      if (!ranges.length) {
+        el.scrollIntoView({ block: "nearest", inline: "nearest" });
+        return;
+      }
+      const probe = document.createRange();
+      const first = ranges[0], last = ranges[ranges.length - 1];
+      probe.setStart(first.startContainer, first.startOffset);
+      probe.setEnd(last.endContainer, last.endOffset);
+      const rect = probe.getBoundingClientRect();
+      if (!rect.height && !rect.width) {
+        el.scrollIntoView({ block: "nearest", inline: "nearest" });
+        return;
+      }
+      let sc = this.scroller;
+      if (!sc) {
+        let p = el.parentElement;
+        while (p && p !== document.body && p !== document.documentElement) {
+          const oy = window.getComputedStyle(p).overflowY;
+          if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight + 1) {
+            sc = p;
+            break;
+          }
+          p = p.parentElement;
+        }
+      }
+      const box = sc ? sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const pad = Math.min(28, (box.bottom - box.top) * 0.12);
+      let delta = 0;
+      if (rect.top < box.top + pad) delta = rect.top - (box.top + pad);
+      else if (rect.bottom > box.bottom - pad) delta = rect.bottom - (box.bottom - pad);
+      if (delta) {
+        if (sc) sc.scrollTop += delta;
+        else window.scrollBy(0, delta);
+      }
+    }
+    focus(el, query) {
+      if (!available2() || !el) {
+        this.clearFocus();
+        return null;
+      }
+      const block = this.blocks.get(el);
+      if (!block) {
+        this.clearFocus();
+        return null;
+      }
+      const plan = block.focusPlan || (block.focusPlan = collectFocus(el, this.selector, this.exclude));
+      const list = plan.sentences, count = list.length;
+      if (!count || !plan.leaves.length) {
+        this.clearFocus();
+        return null;
+      }
+      let index = 0;
+      if (typeof query?.index === "number") {
+        index = query.index < 0 ? Math.max(0, count + query.index) : Math.min(count - 1, Math.max(0, query.index));
+      } else if (typeof query?.x === "number" && typeof query?.y === "number") {
+        let node = null, offset = 0, pos = 0;
+        const caret = document.caretPositionFromPoint?.(query.x, query.y);
+        if (caret?.offsetNode) {
+          node = caret.offsetNode;
+          offset = caret.offset;
+        } else {
+          const range = document.caretRangeFromPoint?.(query.x, query.y);
+          if (range) {
+            node = range.startContainer;
+            offset = range.startOffset;
+          }
+        }
+        const direct = node && plan.byNode.get(node);
+        if (direct) pos = direct.base + Math.min(offset, direct.length);
+        else if (node && el.contains(node)) {
+          if (node.nodeType === Node.ELEMENT_NODE && offset >= node.childNodes.length && node === el) {
+            pos = plan.text.length;
+          } else {
+            const target = node.nodeType === Node.ELEMENT_NODE && node.childNodes.length ? node.childNodes[Math.min(offset, node.childNodes.length - 1)] : node;
+            const atStart = node.nodeType === Node.ELEMENT_NODE && offset < node.childNodes.length;
+            let lo2 = 0, hi2 = plan.leaves.length;
+            while (lo2 < hi2) {
+              const mid = lo2 + hi2 >>> 1;
+              const leafNode = plan.leaves[mid].node;
+              if (atStart && (target === leafNode || target.contains?.(leafNode))) hi2 = mid;
+              else if (target.compareDocumentPosition(leafNode) & Node.DOCUMENT_POSITION_FOLLOWING) hi2 = mid;
+              else lo2 = mid + 1;
+            }
+            pos = lo2 < plan.leaves.length ? plan.leaves[lo2].base : plan.text.length;
+          }
+        } else {
+          const rect = el.getBoundingClientRect();
+          const ratio = rect.height > 0 ? Math.max(0, Math.min(0.999, (query.y - rect.top) / rect.height)) : 0;
+          pos = Math.floor(ratio * plan.text.length);
+        }
+        let lo = 0, hi = count;
+        while (lo < hi) {
+          const mid = lo + hi >>> 1;
+          if (list[mid][1] <= pos) lo = mid + 1;
+          else hi = mid;
+        }
+        if (lo >= count) index = count - 1;
+        else if (pos < list[lo][0] && lo > 0 && pos - list[lo - 1][1] <= list[lo][0] - pos) index = lo - 1;
+        else index = lo;
+      }
+      if (!query?.force && this.focused.el === el && this.focused.index === index && this.focused.ranges.length) {
+        if (query?.scroll) this.scrollSentence(el, this.focused.ranges);
+        return { index, count };
+      }
+      this.dropFocusRanges();
+      const [a, b] = list[index];
+      const ranges = [];
+      for (let j = lowerLeaf(plan.leaves, a); j < plan.leaves.length; j++) {
+        const { node, base: base2, length } = plan.leaves[j];
+        if (base2 >= b) break;
+        if (base2 + length <= a) continue;
+        const from = Math.max(0, a - base2), to = Math.min(length, b - base2);
+        if (from < to) ranges.push(register(14, node, from, to).range);
+      }
+      this.focused = { el, index, count, ranges };
+      if (query?.scroll) this.scrollSentence(el, ranges);
+      return { index, count };
     }
     clear() {
       for (const b of this.blocks.values()) clear(b);
     }
     destroy() {
       this.clear();
+      this.clearFocus();
       if (this.groups) for (const block of this.blocks.values()) rejoin(block.el);
       this.blocks.clear();
       this.observer?.disconnect();
@@ -1029,7 +1403,7 @@ function engine(document) {
         let plan = block.plans.get(this.key);
         if (!plan) {
           plan = collect(block.el, this.adaptive, this.selector, this.exclude);
-          if (this.adaptive) plan.scanner = new Scanner(this.options);
+          if (this.adaptive) plan.scanner = new Scanner({ ...this.options, anchors: this.scanAnchors });
           if (block.plans.size >= 6) block.plans.delete(block.plans.keys().next().value);
           block.plans.set(this.key, plan);
         }
@@ -1040,33 +1414,34 @@ function engine(document) {
         const final = !block.streaming && !editable;
         const last = block.window;
         if (last?.plan === plan && last.a === a && last.b === b && last.final === final && last.cues === this.cues && !last.pending) continue;
-        if (worked && performance.now() > deadline) {
+        if (worked && performance2.now() > deadline) {
           schedule();
           break;
         }
         worked = true;
         let pending = false;
         if (scanner && !scanner.finished && (scanner.read < target || final && target === n)) {
-          const before = performance.now();
+          const before = performance2.now();
           const limit = deadline === Infinity ? target : Math.min(target, scanner.read + 2048);
           const delta = plan.text.slice(scanner.read, limit);
           plan.runs = scanner.push(delta, final && limit === n);
           plan.preview = editable && !block.streaming && limit === n ? scanner.preview() : null;
           pending = limit < target || limit < n && scanner.pendingPair(b);
-          stats.scan += performance.now() - before;
+          stats.scan += performance2.now() - before;
           stats.chars += delta.length;
           stats.jobs++;
         } else if (!scanner && !plan.runs) {
-          const before = performance.now();
+          const before = performance2.now();
           plan.runs = legacy(plan.text, this.options);
-          stats.scan += performance.now() - before;
+          stats.scan += performance2.now() - before;
           stats.chars += n;
           stats.jobs++;
         }
-        if (!scanner && this.cues && !plan.cues) {
-          const extra = new Scanner({ levels: "off" });
+        if (!scanner && (this.cues || this.scanAnchors) && (this.cues && !plan.cues || this.scanAnchors && !plan.anchors)) {
+          const extra = new Scanner({ levels: "off", numbers: "off", brackets: "off", anchors: this.scanAnchors });
           extra.push(plan.text, true);
           plan.cues = extra.cues;
+          if (this.scanAnchors) plan.anchors = extra.runs;
         }
         patch(block, plan, a, b, this.full, this.cues, this.options);
         block.window = { plan, a, b, final, pending, cues: this.cues };
@@ -1079,7 +1454,10 @@ function engine(document) {
   }
   function refresh() {
     if (!available2()) {
-      for (const root of roots) root.clear();
+      for (const root of roots) {
+        root.clear();
+        root.clearFocus();
+      }
       unregister();
     } else schedule();
     document.dispatchEvent(new window.Event("xhl-capability"));
@@ -1123,6 +1501,7 @@ var base = { structure: "off", numbers: "off", brackets: "off", rhythm: "off", g
 var structure = { ...base, structure: "on" };
 var numbers = { ...structure, numbers: "unit", brackets: "symbols" };
 var adaptive = { ...numbers, rhythm: "adaptive", brackets: "full" };
+var hierarchy = { ...adaptive, levels: "hierarchy" };
 var presets = Object.freeze({
   raw: base,
   structure,
@@ -1130,24 +1509,42 @@ var presets = Object.freeze({
   "two-tone": { ...numbers, rhythm: "two-sentence" },
   classic: { ...structure, numbers: "classic", brackets: "full", rhythm: "three-stop", guard: "off" },
   "adaptive-v2": { ...numbers, rhythm: "adaptive-v2", levels: "two" },
-  adaptive
+  adaptive,
+  hierarchy
 });
 for (const rules of Object.values(presets)) Object.freeze(rules);
-var minimal = { type: false, spacing: false, trim: false, groups: false, lamp: false, flow: false, cues: false, paper: false, grain: false };
+var scales = /* @__PURE__ */ new Set(["auto", "compact", "balanced", "relaxed"]);
+var voices = /* @__PURE__ */ new Set(["auto", "sans", "serif", "editorial"]);
+var minimal = {
+  type: false,
+  hierarchy: false,
+  spacing: false,
+  trim: false,
+  groups: false,
+  lamp: false,
+  flow: false,
+  cues: false,
+  paper: false,
+  grain: false
+};
 var comfortPresets = Object.freeze({
   off: Object.freeze(minimal),
-  reading: Object.freeze({ ...minimal, type: true, spacing: true, trim: true, groups: true, flow: true, paper: true }),
+  reading: Object.freeze({ ...minimal, type: true, hierarchy: true, spacing: true, trim: true, groups: true, flow: true, paper: true }),
   all: Object.freeze(Object.fromEntries(Object.keys(minimal).map((key) => [key, true])))
 });
 function resolveOptions(options = {}, previous) {
   const rules = options.preset ?? previous?.preset ?? "adaptive";
   if (!Object.hasOwn(presets, rules)) throw new TypeError("Unknown text preset");
-  const next = { ...previous, ...previous && !options.preset ? {} : presets[rules], ...options, preset: rules };
+  const scale = options.scale ?? previous?.scale ?? "auto";
+  if (!scales.has(scale)) throw new TypeError("Unknown typography scale");
+  const voice = options.voice ?? previous?.voice ?? "auto";
+  if (!voices.has(voice)) throw new TypeError("Unknown typography voice");
+  const next = { ...previous, ...previous && !options.preset ? {} : presets[rules], ...options, preset: rules, scale, voice };
   const comfort = options.comfort;
   if (typeof comfort === "string" && !Object.hasOwn(comfortPresets, comfort)) throw new TypeError("Unknown comfort preset");
   next.comfort = typeof comfort === "string" ? { ...comfortPresets[comfort] } : { ...minimal, ...previous?.comfort, ...comfort };
   if (comfort && typeof comfort === "object" && "type" in comfort) {
-    for (const key of ["spacing", "trim"]) next.comfort[key] = comfort[key] ?? comfort.type;
+    for (const key of ["hierarchy", "spacing", "trim"]) next.comfort[key] = comfort[key] ?? comfort.type;
   }
   return next;
 }
@@ -1168,7 +1565,7 @@ function exactCopy(root, event) {
     event.preventDefault();
   }
 }
-var attributes = ["block", "type", "spacing", "trim"];
+var attributes = ["block", "type", "hierarchy", "spacing", "trim"];
 function clearBlock(el) {
   for (const name of attributes) el.removeAttribute("data-xhl-" + name);
 }
@@ -1199,6 +1596,15 @@ var Controller = class {
     const scroll = options.scroller;
     if (scroll) {
       this.follow = atTail(scroll);
+      scroll.addEventListener("wheel", (e) => {
+        if (e.deltaY < 0) {
+          pauseTail(scroll);
+          this.follow = false;
+        } else if (e.deltaY > 0) pauseTail(scroll, 0);
+      }, { passive: true, signal });
+      scroll.addEventListener("keydown", (e) => {
+        if (e.key === "End") pauseTail(scroll, 0);
+      }, { signal });
       scroll.addEventListener("scroll", () => {
         this.follow = atTail(scroll);
       }, { passive: true, signal });
@@ -1221,12 +1627,16 @@ var Controller = class {
     root.dataset.xhlGuard = options.guard;
     root.dataset.xhlRhythm = options.rhythm;
     root.dataset.xhlStructure = options.structure;
-    for (const name of ["paper", "grain", "flow", "lamp"]) root.toggleAttribute("data-xhl-" + name, comfort[name]);
+    if (options.scale && options.scale !== "auto") root.dataset.xhlScale = options.scale;
+    else root.removeAttribute("data-xhl-scale");
+    if (options.voice && options.voice !== "auto") root.dataset.xhlVoice = options.voice;
+    else root.removeAttribute("data-xhl-voice");
+    for (const name of ["hierarchy", "paper", "grain", "flow", "lamp"]) root.toggleAttribute("data-xhl-" + name, comfort[name]);
     if (comfort.grain) root.style.setProperty("--xhl-tile", texture(this.doc));
     else this.resetTile();
     if (comfort.lamp && !this.lamp) {
       this.lamp = new this.view.AbortController();
-      this.checkLight = lantern(root, this.marked, this.lamp.signal);
+      this.checkLight = lantern(root, this.marked, this.lamp.signal, (el, q) => this.surface.focus(el, q));
     } else if (!comfort.lamp && this.lamp) {
       this.lamp.abort();
       this.lamp = this.checkLight = null;
@@ -1238,11 +1648,12 @@ var Controller = class {
     if (!this.hadStyle && this.root.getAttribute("style") === "") this.root.removeAttribute("style");
   }
   mark(el) {
-    const { comfort } = this.options;
-    if (!comfort.type && !comfort.spacing && !comfort.trim && !comfort.lamp && !comfort.flow) return;
+    const { comfort, voice } = this.options;
+    const voiced = voice && voice !== "auto";
+    if (!voiced && !comfort.type && !comfort.hierarchy && !comfort.spacing && !comfort.trim && !comfort.lamp && !comfort.flow) return;
     this.marked.add(el);
     if (!el.hasAttribute("data-xhl-block")) el.setAttribute("data-xhl-block", "");
-    for (const key of ["type", "spacing", "trim"]) el.toggleAttribute("data-xhl-" + key, comfort[key]);
+    for (const key of ["type", "hierarchy", "spacing", "trim"]) el.toggleAttribute("data-xhl-" + key, comfort[key]);
   }
   decorate() {
     const previous = [...this.marked];
@@ -1303,6 +1714,9 @@ var Controller = class {
       else {
         surface.invalidate(block);
         if (surface.groups && !block.el.closest(surface.exclude)) surface.separate(block);
+        if (surface.focused.el === block.el && block.el.isConnected) {
+          surface.focus(block.el, { index: surface.focused.index, force: true });
+        }
       }
     }
     if (reindex) this.index();
@@ -1363,7 +1777,7 @@ var Controller = class {
     this.surface.destroy();
     for (const el of this.marked) clearBlock(el);
     this.marked.clear();
-    for (const name of ["theme", "guard", "rhythm", "structure", "paper", "grain", "flow", "lamp"]) this.root.removeAttribute("data-xhl-" + name);
+    for (const name of ["theme", "guard", "rhythm", "structure", "scale", "voice", "hierarchy", "paper", "grain", "flow", "lamp", "lit", "pinned"]) this.root.removeAttribute("data-xhl-" + name);
     this.resetTile();
     owners.delete(this.root);
   }
@@ -1412,5 +1826,6 @@ export {
   legacy,
   mount,
   presets,
-  resolveOptions
+  resolveOptions,
+  sentences
 };

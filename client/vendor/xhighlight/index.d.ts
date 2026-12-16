@@ -1,15 +1,18 @@
-export type Preset = "raw" | "structure" | "numbers" | "two-tone" | "classic" | "adaptive-v2" | "adaptive";
+export type Preset = "raw" | "structure" | "numbers" | "two-tone" | "classic" | "adaptive-v2" | "adaptive" | "hierarchy";
 export type ComfortPreset = "off" | "reading" | "all";
+export type Scale = "auto" | "compact" | "balanced" | "relaxed";
+export type Voice = "auto" | "sans" | "serif" | "editorial";
 export interface Rules {
   structure: "on" | "off";
   numbers: "off" | "unit" | "classic";
   brackets: "off" | "symbols" | "full";
   rhythm: "off" | "two-sentence" | "three-stop" | "adaptive-v2" | "adaptive";
-  levels: "off" | "two" | "three";
+  levels: "off" | "two" | "three" | "hierarchy";
   guard: "on" | "off";
 }
 export interface Comfort {
   type: boolean;
+  hierarchy: boolean;
   spacing: boolean;
   trim: boolean;
   /** Split single-text-node paragraphs at safe stops. Leave off for framework-owned DOM. */
@@ -24,6 +27,9 @@ export interface Options extends Partial<Rules> {
   titles?: boolean;
   quotes?: boolean;
   limits?: boolean;
+  anchors?: boolean;
+  scale?: Scale;
+  voice?: Voice;
   preset?: Preset;
   theme?: "auto" | "light" | "dark";
   comfort?: ComfortPreset | Partial<Comfort>;
@@ -42,7 +48,7 @@ export interface MountOptions extends Options {
 }
 export type Run = [start:number,end:number,role:number];
 export class Scanner {
-  constructor(options?: Partial<Rules>);
+  constructor(options?: Partial<Rules> & {anchors?: boolean});
   readonly read: number;
   readonly cursor: number;
   readonly runs: Run[];
@@ -67,8 +73,9 @@ export function mount(root:HTMLElement,options?:MountOptions): Controller;
 export function available(doc?:Document): boolean;
 export const presets: Readonly<Record<Preset,Readonly<Rules>>>;
 export const comfortPresets: Readonly<Record<ComfortPreset,Readonly<Comfort>>>;
-export function resolveOptions(options?:Options): Rules & {comfort:Comfort; preset:Preset};
+export function resolveOptions(options?:Options): Rules & {comfort:Comfort; preset:Preset; scale:Scale; voice:Voice};
 export function cuts(text:string,continued?:boolean): number[];
+export function sentences(text:string): [start:number,end:number][];
 export function atTail(view:HTMLElement): boolean;
 export function legacy(text:string,options:Partial<Rules>): Run[];
 export function createReactHook(react:{

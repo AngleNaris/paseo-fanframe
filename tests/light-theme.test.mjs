@@ -46,7 +46,7 @@ async function loadWebHelpers() {
 
 const web = await loadWebHelpers();
 
-test("xHighLight requires explicit opt-in and respects the independent prose switch", () => {
+test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning and sanitizes invalid prefs", () => {
   const prevWindow = globalThis.window;
   try {
     for (const [raw, expected, enabled] of [
@@ -60,7 +60,39 @@ test("xHighLight requires explicit opt-in and respects the independent prose swi
       const prefs = web.readFanframePrefs();
       assert.equal(prefs.xhighlightTrial, expected);
       assert.equal(prefs.proseLayering, enabled);
+      assert.equal(prefs.xhighlightPreset, "hierarchy");
+      assert.equal(prefs.xhighlightAnchors, true);
+      assert.equal(prefs.xhighlightBlockHierarchy, true);
+      assert.equal(prefs.xhighlightScale, "balanced");
+      assert.equal(prefs.xhighlightVoice, "editorial");
+      assert.equal(prefs.xhighlightCues, true);
+      assert.equal(prefs.xhighlightLamp, true);
     }
+
+    globalThis.window = {
+      localStorage: {
+        getItem: () =>
+          JSON.stringify({
+            xhighlightTrial: true,
+            xhighlightPreset: "unknown-preset",
+            xhighlightScale: "giant",
+            xhighlightVoice: "comic",
+            xhighlightAnchors: "no",
+            xhighlightBlockHierarchy: false,
+            xhighlightCues: false,
+            xhighlightLamp: false,
+          }),
+      },
+    };
+    const sanitized = web.readFanframePrefs();
+    assert.equal(sanitized.xhighlightTrial, true);
+    assert.equal(sanitized.xhighlightPreset, "hierarchy");
+    assert.equal(sanitized.xhighlightScale, "balanced");
+    assert.equal(sanitized.xhighlightVoice, "editorial");
+    assert.equal(sanitized.xhighlightAnchors, true);
+    assert.equal(sanitized.xhighlightBlockHierarchy, false);
+    assert.equal(sanitized.xhighlightCues, false);
+    assert.equal(sanitized.xhighlightLamp, false);
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;

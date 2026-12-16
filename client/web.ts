@@ -1,5 +1,11 @@
 import { Platform } from "react-native";
-import { mount as mountReader, type Controller } from "./vendor/xhighlight";
+import {
+  mount as mountReader,
+  type Controller,
+  type Preset as XHighlightPreset,
+  type Scale as XHighlightScale,
+  type Voice as XHighlightVoice,
+} from "./vendor/xhighlight";
 import {
   type CrossFileKind,
   MAX_CROSS_FILE_BYTES,
@@ -31,11 +37,25 @@ interface WebOpenFileEntry {
   invoke: WebOpenFileInvoker;
 }
 
+export type FanframeXHighlightPreset = Extract<
+  XHighlightPreset,
+  "hierarchy" | "adaptive" | "adaptive-v2" | "two-tone" | "numbers"
+>;
+export type FanframeXHighlightScale = XHighlightScale;
+export type FanframeXHighlightVoice = XHighlightVoice;
+
 export interface FanframePrefs {
   sharpCorners: boolean;
   markdownPalette: boolean;
   proseLayering: boolean;
   xhighlightTrial: boolean;
+  xhighlightPreset: FanframeXHighlightPreset;
+  xhighlightAnchors: boolean;
+  xhighlightBlockHierarchy: boolean;
+  xhighlightScale: FanframeXHighlightScale;
+  xhighlightVoice: FanframeXHighlightVoice;
+  xhighlightCues: boolean;
+  xhighlightLamp: boolean;
   smoothMotion: boolean;
   crossImagePill: boolean;
   sidebarNavGrid: boolean;
@@ -43,11 +63,38 @@ export interface FanframePrefs {
   openChatFilesWithDefaultApp: boolean;
 }
 
+const XHIGHLIGHT_PRESETS = new Set<FanframeXHighlightPreset>([
+  "hierarchy",
+  "adaptive",
+  "adaptive-v2",
+  "two-tone",
+  "numbers",
+]);
+const XHIGHLIGHT_SCALES = new Set<FanframeXHighlightScale>([
+  "auto",
+  "compact",
+  "balanced",
+  "relaxed",
+]);
+const XHIGHLIGHT_VOICES = new Set<FanframeXHighlightVoice>([
+  "auto",
+  "sans",
+  "serif",
+  "editorial",
+]);
+
 const DEFAULT_PREFS: FanframePrefs = {
   sharpCorners: true,
   markdownPalette: true,
   proseLayering: true,
   xhighlightTrial: false,
+  xhighlightPreset: "hierarchy",
+  xhighlightAnchors: true,
+  xhighlightBlockHierarchy: true,
+  xhighlightScale: "balanced",
+  xhighlightVoice: "editorial",
+  xhighlightCues: true,
+  xhighlightLamp: true,
   smoothMotion: true,
   crossImagePill: true,
   sidebarNavGrid: true,
@@ -81,6 +128,7 @@ interface DomElement extends DomNode {
   readonly style: {
     setProperty(name: string, value: string): void;
     removeProperty(name: string): void;
+    getPropertyValue?(name: string): string;
   };
   readonly children?: Iterable<DomElement>;
   matches(selector: string): boolean;
@@ -350,6 +398,37 @@ export function readFanframePrefs(): FanframePrefs {
           ? parsed.proseLayering
           : DEFAULT_PREFS.proseLayering,
       xhighlightTrial: parsed.xhighlightTrial === true,
+      xhighlightPreset:
+        typeof parsed.xhighlightPreset === "string" &&
+        XHIGHLIGHT_PRESETS.has(parsed.xhighlightPreset as FanframeXHighlightPreset)
+          ? (parsed.xhighlightPreset as FanframeXHighlightPreset)
+          : DEFAULT_PREFS.xhighlightPreset,
+      xhighlightAnchors:
+        typeof parsed.xhighlightAnchors === "boolean"
+          ? parsed.xhighlightAnchors
+          : DEFAULT_PREFS.xhighlightAnchors,
+      xhighlightBlockHierarchy:
+        typeof parsed.xhighlightBlockHierarchy === "boolean"
+          ? parsed.xhighlightBlockHierarchy
+          : DEFAULT_PREFS.xhighlightBlockHierarchy,
+      xhighlightScale:
+        typeof parsed.xhighlightScale === "string" &&
+        XHIGHLIGHT_SCALES.has(parsed.xhighlightScale as FanframeXHighlightScale)
+          ? (parsed.xhighlightScale as FanframeXHighlightScale)
+          : DEFAULT_PREFS.xhighlightScale,
+      xhighlightVoice:
+        typeof parsed.xhighlightVoice === "string" &&
+        XHIGHLIGHT_VOICES.has(parsed.xhighlightVoice as FanframeXHighlightVoice)
+          ? (parsed.xhighlightVoice as FanframeXHighlightVoice)
+          : DEFAULT_PREFS.xhighlightVoice,
+      xhighlightCues:
+        typeof parsed.xhighlightCues === "boolean"
+          ? parsed.xhighlightCues
+          : DEFAULT_PREFS.xhighlightCues,
+      xhighlightLamp:
+        typeof parsed.xhighlightLamp === "boolean"
+          ? parsed.xhighlightLamp
+          : DEFAULT_PREFS.xhighlightLamp,
       smoothMotion:
         typeof parsed.smoothMotion === "boolean"
           ? parsed.smoothMotion
@@ -921,15 +1000,160 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
   }
 
   if (prefs.proseLayering && prefs.xhighlightTrial) {
+    const xhlRoot = '[data-testid="agent-chat-scroll"][data-xhl-theme]';
+    const xhlScope = ':is([data-testid="assistant-message"], [data-testid="fanframe-rich-message"]) .enrm-text';
+    const xhlReply = `${xhlRoot} ${xhlScope}`;
+    const xhlSafe =
+      ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
     parts.push(`
-/* Keep the host's column width, Markdown font and code styling. */
-[data-testid="agent-chat-scroll"][data-xhl-theme] {
-  --xhl-width: 100%;
+/* Bridge xHighLight v2.4 typography, editorial voice, block hierarchy & lantern while keeping host column width and code/link/card boundaries. */
+${xhlRoot}:focus,
+${xhlRoot}:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+${xhlRoot}:not([data-xhl-scale]) {
   --xhl-leading: 1.82;
   --xhl-gap: 0.9em;
+  --xhl-list-leading: 1.72;
+  --xhl-list-gap: 0.32em;
+  --xhl-section-gap: 1.45em;
 }
-[data-testid="agent-chat-scroll"][data-xhl-theme] .enrm-text p[data-xhl-type] {
-  line-height: var(--xhl-leading) !important;
+${xhlRoot} :is(h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, dl) {
+  max-inline-size: 100% !important;
+}
+${xhlReply} p[data-xhl-block][data-xhl-type] {
+  line-height: var(--xhl-leading, 1.82) !important;
+  letter-spacing: var(--xhl-tracking, 0.008em);
+}
+${xhlReply} p[data-xhl-block][data-xhl-type]:not(:last-child) {
+  margin-bottom: var(--xhl-gap, 0.9em) !important;
+}
+${xhlReply} :is(td, th)[data-xhl-block][data-xhl-type] {
+  line-height: 1.58 !important;
+  letter-spacing: 0 !important;
+  font-variant-numeric: tabular-nums;
+}
+${xhlRoot}:not([data-xhl-voice]) ${xhlScope} :is(p, li, dt, dd, td, th)[data-xhl-block]:is([data-xhl-type], [data-xhl-trim]) {
+  font-family: "xhl-punctuation", var(--xhl-sans-stack) !important;
+}
+${xhlRoot}[data-xhl-voice] ${xhlScope} :is(p, li, dd)[data-xhl-block] {
+  font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-body-font) !important;
+}
+${xhlRoot}[data-xhl-voice]:not([data-xhl-voice="editorial"]) ${xhlScope} dt[data-xhl-block] {
+  font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-body-font) !important;
+}
+${xhlRoot}[data-xhl-voice="editorial"] ${xhlScope} dt[data-xhl-block] {
+  font-family: "xhl-punctuation", var(--xhl-heading-font) !important;
+}
+${xhlRoot}[data-xhl-voice] ${xhlScope} :is(td, th)[data-xhl-block] {
+  font-family: "xhl-punctuation", var(--xhl-sans, var(--xhl-sans-stack)) !important;
+}
+${xhlRoot}[data-xhl-voice] ${xhlScope} :is(h1, h2, h3, h4, h5, h6)${xhlSafe} {
+  font-family: var(--xhl-head-punct, "xhl-punctuation"), var(--xhl-heading-font) !important;
+}
+${xhlRoot}[data-xhl-voice] ${xhlScope} blockquote${xhlSafe},
+${xhlRoot}[data-xhl-voice] ${xhlScope} blockquote${xhlSafe} p[data-xhl-block] {
+  font-family: var(--xhl-quote-font) !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h1${xhlSafe} {
+  font-size: calc(var(--ff-xhl-base, 17px) * 1.46) !important;
+  font-weight: 650 !important;
+  line-height: 1.35 !important;
+  letter-spacing: -0.005em;
+  margin-top: 0 !important;
+  margin-bottom: 0.85em !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h2${xhlSafe} {
+  font-size: calc(var(--ff-xhl-base, 17px) * 1.2) !important;
+  font-weight: 620 !important;
+  line-height: 1.42 !important;
+  letter-spacing: 0.005em;
+  margin-top: var(--xhl-section-gap, 1.85em) !important;
+  margin-bottom: 0.65em !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h3${xhlSafe} {
+  font-size: calc(var(--ff-xhl-base, 17px) * 1.07) !important;
+  font-weight: 600 !important;
+  line-height: 1.48 !important;
+  letter-spacing: 0.01em;
+  margin-top: calc(var(--xhl-section-gap, 1.85em) * 0.76) !important;
+  margin-bottom: 0.45em !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h4, h5, h6)${xhlSafe} {
+  font-size: var(--ff-xhl-base, 17px) !important;
+  font-weight: 620 !important;
+  line-height: 1.52 !important;
+  letter-spacing: 0.015em;
+  margin-top: 1.3em !important;
+  margin-bottom: 0.4em !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0 !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > :is(h1, h2, h3, h4, h5, h6):last-child {
+  margin-bottom: 0 !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h1, h2, h3) + :is(h2, h3, h4)${xhlSafe} {
+  margin-top: 0.55em !important;
+}
+${xhlReply} h1 + p[data-xhl-block][data-xhl-hierarchy] {
+  font-size: calc(var(--ff-xhl-base, 17px) * 1.035) !important;
+  line-height: var(--xhl-lead-leading, 1.92) !important;
+}
+${xhlReply} h1 + p[data-xhl-block][data-xhl-hierarchy]:not(:last-child) {
+  margin-bottom: calc(var(--xhl-gap, 1.25em) * 1.12) !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe} {
+  font-size: calc(var(--ff-xhl-base, 17px) * 0.95) !important;
+  line-height: 1.82 !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe}:not(:last-child) {
+  margin-bottom: var(--xhl-gap, 1.25em) !important;
+}
+${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy] {
+  font-size: 1em !important;
+  line-height: 1.82 !important;
+}
+${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy]:not(:last-child) {
+  margin-bottom: 0.75em !important;
+}
+${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy]:last-child {
+  margin-bottom: 0 !important;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(ul, ol)${xhlSafe}:not(:last-child) {
+  margin-bottom: var(--xhl-gap, 1.25em) !important;
+}
+${xhlReply} li[data-xhl-block][data-xhl-hierarchy] {
+  line-height: var(--xhl-list-leading, 1.82) !important;
+}
+${xhlReply} li[data-xhl-block][data-xhl-hierarchy] + li[data-xhl-block][data-xhl-hierarchy] {
+  margin-top: var(--xhl-list-gap, 0.45em) !important;
+  margin-bottom: 0 !important;
+}
+${xhlReply} dt[data-xhl-block][data-xhl-hierarchy] {
+  font-size: calc(var(--ff-xhl-base, 17px) * 0.96) !important;
+  font-weight: 600 !important;
+  line-height: 1.55 !important;
+  letter-spacing: 0.01em;
+  margin-bottom: 0.22em !important;
+}
+${xhlReply} dd[data-xhl-block][data-xhl-hierarchy] {
+  line-height: var(--xhl-list-leading, 1.82) !important;
+}
+${xhlReply} th[data-xhl-block][data-xhl-hierarchy] {
+  font-weight: 600 !important;
+  letter-spacing: 0.015em;
+}
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(strong, b):not(:where(a *, button *, pre *, code *, [data-paseo-markdown-tag="code"] *, [data-xhl-ignore] *)) {
+  letter-spacing: 0.012em;
+}
+${xhlReply} [data-xhl-block] :is(a, code, kbd, pre, samp, button, [data-paseo-markdown-tag="code"]) {
+  letter-spacing: normal !important;
+  text-autospace: no-autospace;
+  text-spacing-trim: space-all;
+  hanging-punctuation: none;
+  font-feature-settings: normal;
 }
 `);
   } else if (prefs.proseLayering) {
@@ -976,7 +1200,7 @@ html[${MODE_ATTR}="light"]::highlight(paseo-fanframe-soft) { color: color-mix(in
     [tabindex="0"],
     [data-testid="tool-call-badge"],
     [data-testid="scroll-to-bottom-button"]
-  ):not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not([data-ff-square-spinner]):not([data-ff-square-arc]):not([data-ff-scroll-host]):not([data-ff-collapse-ghost]):not([data-ff-collapse-drawer]) {
+  ):not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not([data-testid="agent-chat-scroll"]):not([data-ff-square-spinner]):not([data-ff-square-arc]):not([data-ff-scroll-host]):not([data-ff-collapse-ghost]):not([data-ff-collapse-drawer]) {
     transition-property: background-color, color, border-color, opacity, fill, stroke !important;
     transition-duration: 140ms !important;
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
@@ -1384,7 +1608,7 @@ function mountProseLayer(): () => void {
 // Only Markdown blocks in assistant replies opt in. The React renderer owns
 // every text node, selection serialization and the chat's scroll position.
 function mountChatReader(): () => void {
-  const readers = new Map<DomElement, Controller>();
+  const readers = new Map<DomElement, { reader: Controller; hadStyle: boolean }>();
   const theme = () => document.documentElement.getAttribute(MODE_ATTR) === "light" ? "light" : "dark";
   const blocks = ':is([data-testid="assistant-message"],[data-testid="fanframe-rich-message"]) .enrm-text :is(p,li,td,th,dt,dd)';
   const exclude = [
@@ -1394,27 +1618,62 @@ function mountChatReader(): () => void {
     '[data-testid^="fanframe-media-"]', '[data-testid^="fanframe-rich-viz"]',
     '[data-testid^="fanframe-ask-question-"]', '[data-testid^="fanframe-custom-"]',
   ].join(",");
+  const syncBaseFontSize = (scroll: DomElement) => {
+    const sample = scroll.querySelector(
+      ':is([data-testid="assistant-message"],[data-testid="fanframe-rich-message"]) .enrm-text :is(p:not(h1 + p),ul,ol)',
+    );
+    const size = sample?.style?.getPropertyValue?.("font-size")?.trim();
+    if (size && /^\d+(?:\.\d+)?px$/.test(size)) {
+      scroll.style.setProperty("--ff-xhl-base", size);
+    }
+  };
+  const detach = (scroll: DomElement) => {
+    const entry = readers.get(scroll);
+    if (!entry) return;
+    entry.reader.destroy();
+    scroll.style.removeProperty("--ff-xhl-base");
+    if (!entry.hadStyle && scroll.getAttribute("style") === "") {
+      scroll.removeAttribute("style");
+    }
+    readers.delete(scroll);
+  };
   const attach = (scroll: DomElement) => {
     if (!scroll.isConnected || readers.has(scroll)) return;
+    const hadStyle = scroll.getAttribute("style") !== null;
     const reader = mountReader(scroll, {
-      blocks, exclude, scroller: scroll, fallback: false, theme: theme(),
+      blocks,
+      exclude,
+      scroller: scroll,
+      fallback: false,
+      theme: theme(),
       watchAttributes: ["data-paseo-markdown-tag", "data-paseo-markdown-ignore", "data-testid"],
-      preset: "adaptive", structure: "off",
-      comfort: { type: true, cues: true, groups: false, flow: false },
+      preset: activePrefs.xhighlightPreset,
+      anchors: activePrefs.xhighlightAnchors,
+      scale: activePrefs.xhighlightScale,
+      voice: activePrefs.xhighlightVoice,
+      structure: "off",
+      comfort: {
+        type: true,
+        hierarchy: activePrefs.xhighlightBlockHierarchy,
+        cues: activePrefs.xhighlightCues,
+        lamp: activePrefs.xhighlightLamp,
+        groups: false,
+        flow: false,
+      },
     });
-    readers.set(scroll, reader);
+    readers.set(scroll, { reader, hadStyle });
+    syncBaseFontSize(scroll);
   };
   for (const scroll of document.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
   const observer = new MutationObserver((changes) => {
-    for (const [scroll, reader] of readers) {
+    for (const scroll of Array.from(readers.keys())) {
       if (scroll.isConnected && scroll.matches(CHAT_SCROLL_SELECTOR)) continue;
-      reader.destroy();
-      readers.delete(scroll);
+      detach(scroll);
     }
     for (const change of changes) {
       if (change.type === "attributes") {
         if (change.target === document.documentElement) {
-          for (const reader of readers.values()) reader.update({ theme: theme() });
+          for (const { reader } of readers.values()) reader.update({ theme: theme() });
         } else if ((change.target as DomElement).matches(CHAT_SCROLL_SELECTOR)) {
           attach(change.target as DomElement);
         }
@@ -1424,8 +1683,10 @@ function mountChatReader(): () => void {
         if (node.nodeType !== 1) continue;
         const el = node as DomElement;
         if (el.matches(CHAT_SCROLL_SELECTOR)) attach(el);
-        else if (!el.closest(CHAT_SCROLL_SELECTOR)) {
-          for (const scroll of el.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
+        else {
+          const hostScroll = el.closest(CHAT_SCROLL_SELECTOR);
+          if (hostScroll) syncBaseFontSize(hostScroll);
+          else for (const scroll of el.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
         }
       }
     }
@@ -1434,8 +1695,7 @@ function mountChatReader(): () => void {
   observer.observe(document.documentElement, { attributes: true, attributeFilter: [MODE_ATTR] });
   return () => {
     observer.disconnect();
-    for (const reader of readers.values()) reader.destroy();
-    readers.clear();
+    for (const scroll of Array.from(readers.keys())) detach(scroll);
   };
 }
 
@@ -1847,7 +2107,7 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 11;
+const FANFRAME_WEB_SINGLETON_VERSION = 12;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();

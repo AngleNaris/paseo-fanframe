@@ -1,15 +1,20 @@
 // Run from this worktree: node tests/review-reader.mjs ../xHighLight
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { build, stop } from "esbuild";
+import { chromium } from "playwright-core";
 import { installedRenderer, mountRenderer } from "./offline-markdown.mjs";
 
+const chrome = join(process.env.ProgramFiles ?? "", "Google/Chrome/Application/chrome.exe");
+if (!process.env.KFL_CHROMIUM && !existsSync(chromium.executablePath()) && existsSync(chrome)) {
+  process.env.KFL_CHROMIUM = chrome;
+}
 const lib = resolve(process.argv[2] || "../xHighLight");
 const {launch} = createRequire(import.meta.url)(join(lib,"tests/browser.cjs"));
-const shots = join(lib,"docs/review-shots/fanframe-trial");
+const shots = resolve(process.env.FANFRAME_READER_SHOTS || "docs/review-shots/reader-trial");
 const baseline = "f1bd63b";
 const entry = "https://reader.invalid/";
 const renderer = installedRenderer();
@@ -17,20 +22,26 @@ mkdirSync(shots,{recursive:true});
 
 const article = [
   "## 夜行列车上的校对记录",
-  "列车开出山口时，窗外还看得见最后一排路灯。校对员把《沿线小站志》摊在桌上，对着玻璃里的倒影说：“这一页，得等天亮了再看。”她在页边画了一枚小小的月亮（这是夜班留下的记号），又把折起的车票夹回书里。车厢里的广播报过两次站名，靠窗的旅客却没有起身，仍在一行一行地读着那封从北方寄来的长信。信里夹着一张旧照片，背面只有一句话：「等海面出现第一条银线，就往东走。」那时他还不知道，照片里的小站早已改了名字，站台尽头的钟却依旧比列车时刻表慢了整整 3 分钟。等他终于抬头，窗外的黑暗已经变成了很浅的蓝色。",
+  "核心原则：列车开出山口时，窗外还看得见最后一排路灯，桌上的《沿线小站志》恰好翻到第 12 章；校对员对着玻璃里的倒影说：“这一页，得等天亮了再看。”她在页边画了一枚小小的月亮（这是夜班留下的记号），又把折起的车票夹回书里。首先，车厢里的广播报过两次站名，靠窗的旅客却没有起身，仍在一行一行地读着那封从北方寄来的长信。其次，信里夹着一张旧照片，背面只有一句话：「等海面出现第一条银线，就往东走。」那时他还不知道，照片里的小站早已改了名字，站台尽头的钟却依旧比列车时刻表慢了整整 3 分钟。",
+  "> 值班备忘：夜间校对只核实地名、时刻与页码对应关系；凡未附原始签条的旁注，一概留待次日早班复核。",
   "### 回看批注与时间",
-  "第一遍只看正文，第二遍再核对 **地名和时刻**。翻到《雾中的站台》时，纸上的旧站名和电子版不同（修订记录见《地名索引》）。但是，除非前后两页都能对上，否则不得直接改动原稿。",
-  "本地索引交给 Worker 分批更新，每批处理 250 字，耗时约 12 ms。检索面板会保留上一次选择，只有切换书卷时才重置页码。手动查找可以用 `Ctrl + F`，也可以打开[校对清单](https://example.org/review)。",
-  "“读到这里，先别急着翻页。”她把书推回桌子中间，指着最后一段说，“那盏灯，上一章里也亮过。”"
+  "换言之，第一遍只看正文主干，第二遍再核对 **地名和时刻**。翻到《雾中的站台》时，纸上的旧站名和电子版不同（修订记录见《地名索引》）。但是，除非前后两页都能对上，否则不得直接改动原稿。",
+  "本地索引交给 Worker 分批更新，每批处理 250 字，耗时约 12 ms。检索面板会保留上一次选择，只有切换书卷时才重置页码。手动查找可以用 `Ctrl + F`，也可以打开[校对清单](https://example.org/review)。"
 ].join("\n\n");
 const streaming = [
   "## 把夜班记录接回阅读器",
-  "我把《值班手册》里的重试条件拆成了两步。先等首个数据包（通常需要 10–20 ms），再决定是否重试。只有连续 3 次没有回执，才显示「连接暂缓」，其余消息仍能继续阅读。",
+  "排查顺序：我把《值班手册》里的重试条件拆成了两步，避免慢连接在弱网下反复抖动。首先，先等首个数据包（通常需要 10–20 ms），再按回执间隔决定是否重试。只有连续 3 次没有回执，才显示「连接暂缓」，其余消息仍能继续阅读。",
+  [
+    "| 阶段 | 批次上限 | 平均耗时 | 状态 |",
+    "| --- | ---: | ---: | --- |",
+    "| 首屏扫描 | 1 批 | 0.60 ms | 稳定 |",
+    "| 流式追加 | 200 批 | 1.92 ms | 跟尾 |"
+  ].join("\n"),
   "### 一次只追加新内容",
   "这里的 `appendData` 直接写入末尾文本节点。代码块里的引号、数字和括号保留编辑器自己的配色，正文里的“已接收”则沿用阅读主题。",
   "~~~ts\nconst interval = 30;\nconst label = \"已接收（第 3 批）\";\n\nfunction receive(text: Text, chunk: string) {\n  text.appendData(chunk);\n  return { label, delay: interval };\n}\n~~~",
   "### 回看时保留原位",
-  "滚动到较早的段落后，先让新内容在下方继续累积。用户回到文末，阅读器才恢复跟随（选中文字时仍然暂停）。[查看交接记录](https://example.org/log)可以核对当时的状态。",
+  "换言之，滚动到较早的段落后，先让新内容在下方继续累积；用户回到文末，阅读器才恢复跟随（选中文字时仍然暂停）。[查看交接记录](https://example.org/log)可以核对当时的状态。",
   "然而，最后一批里还有一条备注：“别把未确认的数字拆开。”我正在核对《延时记录》中的 200 ms 到 1,200 ms，以及下一段刚刚收到的"
 ].join("\n\n");
 
@@ -107,18 +118,120 @@ async function scene(page,live,before,theme) {
     const code=reply.querySelector('[data-paseo-markdown-tag="pre"]');
     const signature = [...reply.querySelectorAll('a,code,[data-paseo-markdown-tag="pre"] span')].map(n=>[n.textContent,getComputedStyle(n).color]);
     const height = Math.ceil(chat.getBoundingClientRect().height);
+    const h2 = reply.querySelector(".enrm-text h2");
+    const h3 = reply.querySelector(".enrm-text h3");
+    const p = reply.querySelector(".enrm-text > p");
+    const bq = reply.querySelector(".enrm-text blockquote p");
+    const th = reply.querySelector(".enrm-text th");
+    const inlineCode = reply.querySelector(".enrm-text :not(pre) > code");
+    const typography = {
+      voice: chat.dataset.xhlVoice || null,
+      scale: chat.dataset.xhlScale || null,
+      hierarchy: chat.hasAttribute("data-xhl-hierarchy"),
+      lamp: chat.hasAttribute("data-xhl-lamp"),
+      pFont: p ? getComputedStyle(p).fontFamily : "",
+      h2Font: h2 ? getComputedStyle(h2).fontFamily : "",
+      bqFont: bq ? getComputedStyle(bq).fontFamily : "",
+      thFont: th ? getComputedStyle(th).fontFamily : "",
+      codeFont: inlineCode ? getComputedStyle(inlineCode).fontFamily : "",
+      h2Size: h2 ? parseFloat(getComputedStyle(h2).fontSize) : 0,
+      h3Size: h3 ? parseFloat(getComputedStyle(h3).fontSize) : 0,
+      pSize: p ? parseFloat(getComputedStyle(p).fontSize) : 0,
+      bqSize: bq ? parseFloat(getComputedStyle(bq).fontSize) : 0,
+    };
     return {height,mode:document.documentElement.dataset.fanframeMode,channels:channels.map(([name])=>name),
       protectedRanges,codeSpans:code?.querySelectorAll("span").length || 0,signature,
-      count:reply.querySelectorAll(".enrm-text p").length, text:reply.textContent};
+      count:reply.querySelectorAll(".enrm-text p").length, text:reply.textContent, typography};
   });
   assert.equal(info.mode,theme);
   assert.ok(info.count>=3);
   assert.ok(info.channels.some(n=>n.startsWith(before?"paseo-fanframe-":"xhl-")),JSON.stringify(info.channels));
   assert.equal(info.protectedRanges,0);
-  if(!before) for(const name of ["title","quote","bracket","number"]) assert.ok(info.channels.includes("xhl-"+name),name);
+  if(!before) {
+    for(const name of ["anchor","step","title","quote","bracket","number","cue"]) {
+      assert.ok(info.channels.includes("xhl-"+name),"missing xhl-"+name+" in "+JSON.stringify(info.channels));
+    }
+    assert.equal(info.typography.voice,"editorial");
+    assert.equal(info.typography.scale,"balanced");
+    assert.equal(info.typography.hierarchy,true);
+    assert.equal(info.typography.lamp,true);
+    assert.match(info.typography.pFont,/xhl-punctuation-serif/);
+    assert.match(info.typography.h2Font,/xhl-punctuation(?!-serif)/);
+    assert.match(info.typography.codeFont,/Consolas|monospace/i);
+    assert.ok(info.typography.h2Size > info.typography.h3Size && info.typography.h3Size > info.typography.pSize);
+    if (!live) {
+      assert.match(info.typography.bqFont,/xhl-punctuation(?!-serif)/);
+      assert.ok(info.typography.pSize > info.typography.bqSize);
+    } else {
+      assert.match(info.typography.thFont,/xhl-punctuation(?!-serif)/);
+    }
+  }
   if(live) assert.ok(info.codeSpans>8 && info.text.endsWith("刚刚收到的"));
   else assert.ok(info.text.includes("改了名字"));
   return info;
+}
+
+async function captureLantern(page,theme) {
+  await page.evaluate(content=>renderMessage(content,false),article);
+  await settle(page);
+  const height = await page.evaluate(()=>Math.ceil(chat.getBoundingClientRect().height));
+  await page.setViewportSize({width:1080,height});
+  await settle(page);
+  const point = await page.evaluate(()=>{
+    const p = reply.querySelector(".enrm-text > p");
+    const needle = "首先，车厢里的广播报过两次站名";
+    const walker = document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
+    let node;
+    while((node = walker.nextNode())) {
+      const idx = node.data.indexOf(needle);
+      if (idx >= 0) {
+        const range = document.createRange();
+        range.setStart(node, idx + 4);
+        range.setEnd(node, idx + 8);
+        const r = range.getClientRects()[0];
+        return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)};
+      }
+    }
+    throw Error("Target sentence not found");
+  });
+  await page.mouse.move(point.x,point.y);
+  await settle(page);
+  assert.equal(await page.evaluate(()=>chat.hasAttribute("data-xhl-lit") && !chat.hasAttribute("data-xhl-pinned") && !!CSS.highlights.get("xhl-focus")?.size),true);
+  await page.mouse.click(point.x,point.y);
+  await page.mouse.move(8,8);
+  await page.evaluate(()=>{
+    chat.focus();
+    const cs = getComputedStyle(chat);
+    if (cs.outlineStyle !== "none" && cs.outlineWidth !== "0px") throw Error("Unexpected focus outline: "+cs.outlineStyle);
+  });
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await page.evaluate(()=>document.activeElement?.blur?.());
+  await settle(page);
+  const lanternState = await page.evaluate(()=>{
+    const focusRanges = [...(CSS.highlights.get("xhl-focus") || [])];
+    const focusText = focusRanges.map(r=>r.startContainer.data.slice(r.startOffset,r.endOffset)).join("");
+    const others = [...reply.querySelectorAll("[data-xhl-block]:not([data-xhl-current])")];
+    return {
+      lit: chat.hasAttribute("data-xhl-lit"),
+      pinned: chat.hasAttribute("data-xhl-pinned"),
+      focusCount: focusRanges.length,
+      focusText,
+      dimmedOpacity: others.length ? Number(getComputedStyle(others[0]).opacity) : 1,
+    };
+  });
+  assert.equal(lanternState.lit,true);
+  assert.equal(lanternState.pinned,true);
+  assert.ok(lanternState.focusCount>=1 && lanternState.focusText.includes("广播报过两次站名"),JSON.stringify(lanternState));
+  assert.ok(lanternState.dimmedOpacity < 0.92, "Expected non-current blocks to dim under lantern: "+lanternState.dimmedOpacity);
+  const file = theme+"-lantern-bookmark.png";
+  await page.screenshot({path:join(shots,file),animations:"disabled"});
+  console.log(file,1080*2,height*2,"pinned:"+lanternState.focusText.slice(0,18));
+  await page.evaluate(()=>chat.focus());
+  await page.keyboard.press("Escape");
+  await settle(page);
+  assert.equal(await page.evaluate(()=>!chat.hasAttribute("data-xhl-pinned") && !chat.hasAttribute("data-xhl-lit") && !(CSS.highlights.get("xhl-focus")?.size)),true);
+  await page.setViewportSize({width:1080,height:1140});
 }
 
 async function exercise(page) {
@@ -255,13 +368,171 @@ async function benchmark(page,theme) {
   return {theme,...result};
 }
 
+async function settingsPlugin() {
+  const result = await build({
+    stdin:{
+      contents:'export {FanframeSettings} from "./client/settings";export * from "./client/web";export * from "./client/themes";',
+      resolveDir:process.cwd(),loader:"tsx",
+    },
+    bundle:true,write:false,format:"iife",platform:"browser",globalName:"FFS",target:"es2022",jsx:"automatic",
+    plugins:[{name:"settings-fixture",setup(b) {
+      b.onResolve({filter:/^react$/},() => ({path:"react",namespace:"host-react"}));
+      b.onResolve({filter:/^react\/jsx-runtime$/},() => ({path:"jsx",namespace:"host-react"}));
+      b.onResolve({filter:/^react-native$/},() => ({path:"rn",namespace:"host-react"}));
+      b.onResolve({filter:/^@getpaseo\/plugin\/client$/},() => ({path:"pc",namespace:"host-react"}));
+      b.onResolve({filter:/^@getpaseo\/plugin\/client\/ui$/},() => ({path:"pui",namespace:"host-react"}));
+      b.onLoad({filter:/^react$/,namespace:"host-react"},() => ({contents:"module.exports = window.__hostReact;"}));
+      b.onLoad({filter:/^jsx$/,namespace:"host-react"},() => ({contents:"module.exports = window.__hostJsx;"}));
+      b.onLoad({filter:/^rn$/,namespace:"host-react"},() => ({contents:`
+        const React = window.__hostReact;
+        export const Platform = { OS: "web" };
+        export const View = ({ style, children }) => React.createElement("div", { style: { display: "flex", flexDirection: "column", boxSizing: "border-box", ...(Array.isArray(style) ? Object.assign({}, ...style) : style) } }, children);
+        export const Text = ({ style, children }) => React.createElement("span", { style: { fontFamily: '"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif', ...(Array.isArray(style) ? Object.assign({}, ...style) : style) } }, children);
+        export const Pressable = ({ style, onPress, disabled, children, accessibilityLabel }) => React.createElement("button", { type: "button", disabled, "aria-label": accessibilityLabel, onClick: onPress, style: { display: "flex", boxSizing: "border-box", cursor: disabled ? "default" : "pointer", ...(Array.isArray(style) ? Object.assign({}, ...style) : style) } }, children);
+      `}));
+      b.onLoad({filter:/^pc$/,namespace:"host-react"},() => ({contents:`
+        export function useSettings() {
+          return { status: "ready", values: { allowAllPaths: false, extraAllowedDirs: [] }, saving: false, revision: 1, save: async () => true };
+        }
+      `}));
+      b.onLoad({filter:/^pui$/,namespace:"host-react"},() => ({contents:`
+        const React = window.__hostReact;
+        const font = '"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif';
+        export const Icon = () => null;
+        export const TextInput = ({ value, onChangeText, placeholder, style, editable = true }) =>
+          React.createElement("input", { value, placeholder, disabled: !editable, onChange: e => onChangeText?.(e.target.value), style: { fontFamily: font, boxSizing: "border-box", ...style } });
+        export const SettingsSection = ({ title, info, children }) => {
+          const c = window.__settingsColors;
+          return React.createElement("section", { "data-section": title, style: { display: "flex", flexDirection: "column", gap: 8 } },
+            React.createElement("div", { style: { color: c.foreground, fontSize: 13, fontWeight: 600, letterSpacing: "0.01em", fontFamily: font } }, title),
+            info ? React.createElement("div", { style: { color: c.foregroundMuted, fontSize: 12, lineHeight: 1.5, fontFamily: font } }, info) : null,
+            children
+          );
+        };
+        export const SettingsCard = ({ children }) => {
+          const c = window.__settingsColors;
+          return React.createElement("div", { style: { border: "1px solid " + c.border, background: c.surface1, display: "flex", flexDirection: "column" } }, children);
+        };
+        export const SettingsSwitch = ({ label, hint, value, disabled, onValueChange }) => {
+          const c = window.__settingsColors;
+          return React.createElement("div", { "data-setting-row": label, style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 18, padding: "11px 14px", borderBottom: "1px solid " + c.border, opacity: disabled ? 0.5 : 1, fontFamily: font } },
+            React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 3, minWidth: 0, flex: 1 } },
+              React.createElement("span", { style: { color: c.foreground, fontSize: 13.5, fontWeight: 500 } }, label),
+              hint ? React.createElement("span", { style: { color: c.foregroundMuted, fontSize: 12, lineHeight: 1.48 } }, hint) : null
+            ),
+            React.createElement("button", {
+              type: "button",
+              role: "switch",
+              "aria-label": label,
+              "aria-checked": String(value),
+              disabled,
+              onClick: () => !disabled && onValueChange(!value),
+              style: { width: 36, height: 20, padding: 2, border: "1px solid " + (value ? c.accent : c.border), background: value ? c.accent : c.surface2, display: "flex", alignItems: "center", justifyContent: value ? "flex-end" : "flex-start", flexShrink: 0, cursor: disabled ? "default" : "pointer" }
+            }, React.createElement("span", { style: { width: 14, height: 14, background: value ? "#ffffff" : c.foregroundMuted, display: "block" } }))
+          );
+        };
+        export const SettingsSelect = ({ label, hint, value, options, disabled, onValueChange }) => {
+          const c = window.__settingsColors;
+          return React.createElement("div", { "data-setting-row": label, style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 18, padding: "11px 14px", borderBottom: "1px solid " + c.border, opacity: disabled ? 0.5 : 1, fontFamily: font } },
+            React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 3, minWidth: 0, flex: 1 } },
+              React.createElement("span", { style: { color: c.foreground, fontSize: 13.5, fontWeight: 500 } }, label),
+              hint ? React.createElement("span", { style: { color: c.foregroundMuted, fontSize: 12, lineHeight: 1.48 } }, hint) : null
+            ),
+            React.createElement("select", {
+              "aria-label": label,
+              value,
+              disabled,
+              onChange: e => onValueChange(e.target.value),
+              style: { height: 30, width: 320, maxWidth: "52%", padding: "0 10px", border: "1px solid " + c.border, background: c.surface0, color: c.foreground, fontSize: 12.5, fontFamily: font, cursor: disabled ? "default" : "pointer" }
+            }, options.map(o => React.createElement("option", { key: o.value, value: o.value }, o.label)))
+          );
+        };
+      `}));
+    }}]
+  });
+  return result.outputFiles[0].text;
+}
+
+async function captureSettings(browser,settingsCode) {
+  const page = await browser.newPage({offline:true,viewport:{width:920,height:820},deviceScaleFactor:2,colorScheme:"dark",reducedMotion:"reduce"});
+  try {
+    await page.route("**/*",route=>route.request().url()===entry ? route.fulfill({contentType:"text/html",body:
+      '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:28px 36px}</style></head><body><div id="settings-root" style="max-width:848px;margin:auto"></div></body></html>'}) : route.abort());
+    await page.goto(entry);
+    await page.addScriptTag({content:renderer});
+    await page.evaluate(()=>{
+      const cache = new Map();
+      const use = id => {
+        if (cache.has(id)) return cache.get(id);
+        const mod = {exports:{}};
+        cache.set(id,mod.exports);
+        const entry = window.factories.get(id);
+        entry.fn(window,use,x => use(x).default ?? use(x),use,mod,mod.exports,entry.deps);
+        cache.set(id,mod.exports);
+        return mod.exports;
+      };
+      window.__hostReact = use(46);
+      window.__hostJsx = use(320);
+      window.__hostCreateRoot = use(96).createRoot;
+    });
+    await page.addScriptTag({content:settingsCode});
+    await page.evaluate(()=>{
+      const base = FFS.FANFRAME_DARK_THEME.colors;
+      const c = {...base,surface0:base.background,surface1:base.raised,surface2:base.control,foregroundMuted:base.mutedForeground,accentForeground:"#ffffff",statusDanger:"#e06c75"};
+      window.__settingsColors = c;
+      document.documentElement.style.background = c.surface0;
+      document.body.style.background = c.surface0;
+      window.__releaseWeb = FFS.installFanframeWeb();
+      const root = window.__hostCreateRoot(document.getElementById("settings-root"));
+      root.render(window.__hostReact.createElement(FFS.FanframeSettings,{theme:{colors:c},layout:{compact:false}}));
+    });
+    await settle(page);
+    assert.equal(await page.locator('select[aria-label="句阶与色彩预设"]').count(),0);
+    await page.locator('button[role="switch"][aria-label^="试用 xHighLight"]').click();
+    await settle(page);
+    assert.equal(await page.locator('select[aria-label="句阶与色彩预设"]').inputValue(),"hierarchy");
+    assert.equal(await page.locator('select[aria-label="字体声部对位"]').inputValue(),"editorial");
+    assert.equal(await page.locator('select[aria-label="排版呼吸尺度"]').inputValue(),"balanced");
+    await page.locator('select[aria-label="排版呼吸尺度"]').selectOption("compact");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightScale),"compact");
+    await page.locator('select[aria-label="排版呼吸尺度"]').selectOption("balanced");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightScale),"balanced");
+    for (const width of [760, 920, 1280]) {
+      await page.setViewportSize({width,height:820});
+      await settle(page);
+      const overflow = await page.evaluate(()=>document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.equal(overflow,0,"Unexpected horizontal overflow at "+width+"px");
+    }
+    await page.setViewportSize({width:920,height:820});
+    await settle(page);
+    const noOutlines = await page.evaluate(()=>{
+      for (const el of document.querySelectorAll('[data-section^="正文阅读"] :is(button,select)')) {
+        el.focus();
+        const cs = getComputedStyle(el);
+        if (cs.outlineStyle !== "none" && cs.outlineWidth !== "0px") return false;
+      }
+      document.activeElement?.blur?.();
+      return true;
+    });
+    assert.equal(noOutlines,true);
+    const section = page.locator('[data-section="正文阅读与排版层级 · Prose & xHighLight"]');
+    await section.screenshot({path:join(shots,"dark-settings-tuning.png"),animations:"disabled"});
+    console.log("dark-settings-tuning.png captured & verified");
+    await page.evaluate(()=>window.__releaseWeb());
+  } finally {
+    await page.close();
+  }
+}
+
 async function run() {
-  const bundles = await Promise.all([plugin(true),plugin(false)]);
+  const [beforeBundle,afterBundle,settingsCode] = await Promise.all([plugin(true),plugin(false),settingsPlugin()]);
+  const bundles = [beforeBundle,afterBundle];
   stop();
   const browser = await launch();
   try {
     const results = [];
     console.log("Chromium",browser.version());
+    await captureSettings(browser,settingsCode);
     for(const theme of ["dark","light"]) {
       const pair=[];
       for(const before of [true,false]) pair.push(await open(browser,bundles[before?0:1],theme,before));
@@ -281,6 +552,7 @@ async function run() {
         }
       }
       for(const [i,{page,errors}] of pair.entries()) {
+        if(i) await captureLantern(page,theme);
         if(i && theme==="dark") await exercise(page);
         if(i) results.push(await benchmark(page,theme));
         await page.evaluate(()=>{disposeMessage();uninstall();});

@@ -1,0 +1,60 @@
+{
+  "chromium": "159.0.8154.59",
+  "baseline": "f1bd63b",
+  "results": [
+    {
+      "theme": "dark",
+      "batches": 200,
+      "intervalMs": 30,
+      "length": 50000,
+      "frames": 359,
+      "durationMs": 5999.3,
+      "fps": 59.84,
+      "gapsOver25ms": 1,
+      "longTasks": 0,
+      "firstCommitLayoutMs": 3.3,
+      "firstRafMs": 41.7,
+      "reactMs": 0.9,
+      "layoutMs": 0.58,
+      "readerMs": 0.86,
+      "readerPaintMs": 0.47,
+      "streamStats": {
+        "characters": 74713,
+        "scans": 202,
+        "ranges": 225,
+        "blocks": 100
+      },
+      "selectionLength": 50000,
+      "serializerMatch": true,
+      "renderedParagraphs": 100,
+      "pasteMatch": true
+    },
+    {
+      "theme": "light",
+      "batches": 200,
+      "intervalMs": 30,
+      "length": 50000,
+      "frames": 360,
+      "durationMs": 5999.4,
+      "fps": 60.01,
+      "gapsOver25ms": 0,
+      "longTasks": 0,
+      "firstCommitLayoutMs": 8.9,
+      "firstRafMs": 16.9,
+      "reactMs": 0.93,
+      "layoutMs": 0.62,
+      "readerMs": 0.93,
+      "readerPaintMs": 0.51,
+      "streamStats": {
+        "characters": 75463,
+        "scans": 225,
+        "ranges": 225,
+        "blocks": 100
+      },
+      "selectionLength": 50000,
+      "serializerMatch": true,
+      "renderedParagraphs": 100,
+      "pasteMatch": true
+    }
+  ]
+}

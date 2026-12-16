@@ -282,19 +282,38 @@ test("an offline lookup retries on reconnect and duplicate installations release
   await assertClean(page);
 });
 
-test("xHighLight is opt-in, respects the prose switch and releases its chat controller on disable", async t => {
+test("xHighLight is opt-in, applies v2.4 tuning switches and releases its chat controller on disable", async t => {
   const page = await open(t, topbar + '<div data-testid="agent-chat-scroll"><div data-testid="assistant-message">' +
-    '<div class="enrm-text"><p>夜车在《明日》开出前停靠了 20 分钟。</p></div></div></div>');
+    '<div class="enrm-text"><h2>章节导引</h2><p style="font-size:17px">核心原则：夜车在《明日》开出前停靠了 20 分钟；乘客仍在核对时刻表，等待发车铃响。首先，站台尽头的钟慢了 3 分钟。</p></div></div></div>');
   await page.evaluate(() => { window.release = FF.installFanframeWeb(); });
   assert.equal(await page.locator("[data-xhl-theme]").count(), 0);
   await page.evaluate(() => FF.updateFanframePrefs({ xhighlightTrial: true }));
-  await page.waitForSelector("[data-xhl-theme] [data-xhl-block]");
+  await page.waitForSelector('[data-xhl-theme][data-xhl-voice="editorial"][data-xhl-scale="balanced"][data-xhl-hierarchy][data-xhl-lamp] [data-xhl-block]');
+  assert.equal(await page.evaluate(() => {
+    const scroll = document.querySelector('[data-testid="agent-chat-scroll"]');
+    scroll.focus();
+    const cs = getComputedStyle(scroll);
+    return cs.outlineStyle === "none" || cs.outlineWidth === "0px";
+  }), true);
+  assert.equal(await page.evaluate(() => !!CSS.highlights.get("xhl-anchor")?.size), true);
+  await page.evaluate(() => FF.updateFanframePrefs({
+    xhighlightPreset: "adaptive",
+    xhighlightAnchors: false,
+    xhighlightVoice: "sans",
+    xhighlightScale: "compact",
+    xhighlightBlockHierarchy: false,
+    xhighlightLamp: false,
+  }));
+  await page.waitForSelector('[data-xhl-theme][data-xhl-voice="sans"][data-xhl-scale="compact"]:not([data-xhl-hierarchy]):not([data-xhl-lamp])');
+  assert.equal(await page.evaluate(() => !CSS.highlights.get("xhl-anchor")?.size), true);
+  assert.equal(await page.evaluate(() => document.querySelector('[data-testid="agent-chat-scroll"]').hasAttribute("tabindex")), false);
   await page.evaluate(() => FF.updateFanframePrefs({ proseLayering: false }));
   assert.equal(await page.locator("[data-xhl-theme],[data-xhl-styles],[data-xhl-block]").count(), 0);
   await page.evaluate(() => FF.updateFanframePrefs({ proseLayering: true }));
   await page.waitForSelector("[data-xhl-theme] [data-xhl-block]");
   await page.evaluate(() => FF.updateFanframePrefs({ xhighlightTrial: false }));
   assert.equal(await page.locator("[data-xhl-theme],[data-xhl-styles],[data-xhl-block]").count(), 0);
+  assert.equal(await page.evaluate(() => document.querySelector('[data-testid="agent-chat-scroll"]').hasAttribute("style")), false);
   assert.equal(await page.evaluate(() => CSS.highlights.has("paseo-fanframe-bracket")), true);
   await page.evaluate(() => release());
   await assertClean(page);
