@@ -37,10 +37,10 @@ const XHIGHLIGHT_VOICE_OPTIONS: readonly { label: string; value: FanframeXHighli
 ];
 
 const XHIGHLIGHT_SCALE_OPTIONS: readonly { label: string; value: FanframeXHighlightScale }[] = [
-  { label: "均衡（推荐 · 行高 2.00）", value: "balanced" },
-  { label: "紧凑（行高 1.84）", value: "compact" },
-  { label: "舒展（行高 2.12）", value: "relaxed" },
-  { label: "聊天默认（行高 1.82）", value: "auto" },
+  { label: "均衡（推荐 · 中文 1.80 / 西文 1.55）", value: "balanced" },
+  { label: "紧凑（中文 1.70 / 西文 1.50）", value: "compact" },
+  { label: "舒展（中文 1.95 / 西文 1.65）", value: "relaxed" },
+  { label: "自动（随语种自适应 1.80 / 1.55）", value: "auto" },
 ];
 
 function isAbsoluteDirInput(value: string): boolean {
@@ -317,6 +317,7 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
               />
               <SettingsSelect
                 label="字体声部对位"
+                hint="匹配衬线标点与比例西文撇号，默认不附加额外字距。"
                 value={prefs.xhighlightVoice}
                 options={XHIGHLIGHT_VOICE_OPTIONS}
                 disabled={!isWeb || !prefs.proseLayering}

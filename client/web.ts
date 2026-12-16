@@ -1006,51 +1006,47 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
     const xhlSafe =
       ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
     parts.push(`
-/* Bridge xHighLight v2.4 typography, editorial voice, block hierarchy & lantern while keeping host column width and code/link/card boundaries. */
+/* Bridge xHighLight v2.4 calibrated typography (zero tracking, script-aware leading, proportional apostrophe), editorial voice, block hierarchy & lantern while keeping host column width and code/link/card boundaries. */
 ${xhlRoot}:focus,
 ${xhlRoot}:focus-visible {
   outline: none !important;
   box-shadow: none !important;
 }
-${xhlRoot}:not([data-xhl-scale]) {
-  --xhl-leading: 1.82;
-  --xhl-gap: 0.9em;
-  --xhl-list-leading: 1.72;
-  --xhl-list-gap: 0.32em;
-  --xhl-section-gap: 1.45em;
-}
 ${xhlRoot} :is(h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, dl) {
   max-inline-size: 100% !important;
 }
 ${xhlReply} p[data-xhl-block][data-xhl-type] {
-  line-height: var(--xhl-leading, 1.82) !important;
-  letter-spacing: var(--xhl-tracking, 0.008em);
+  line-height: var(--xhl-leading, var(--xhl-auto-leading, 1.8)) !important;
+  letter-spacing: var(--xhl-tracking, normal);
 }
 ${xhlReply} p[data-xhl-block][data-xhl-type]:not(:last-child) {
-  margin-bottom: var(--xhl-gap, 0.9em) !important;
+  margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1em)) !important;
 }
 ${xhlReply} :is(td, th)[data-xhl-block][data-xhl-type] {
-  line-height: 1.58 !important;
+  line-height: 1.55 !important;
   letter-spacing: 0 !important;
   font-variant-numeric: tabular-nums;
 }
+${xhlReply} :is(td, th)[data-xhl-block][data-xhl-type]:is([data-xhl-latin], :lang(en)) {
+  line-height: 1.4 !important;
+}
 ${xhlRoot}:not([data-xhl-voice]) ${xhlScope} :is(p, li, dt, dd, td, th)[data-xhl-block]:is([data-xhl-type], [data-xhl-trim]) {
-  font-family: "xhl-punctuation", var(--xhl-sans-stack) !important;
+  font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-apos, "xhl-apostrophe"), var(--xhl-sans-stack) !important;
 }
 ${xhlRoot}[data-xhl-voice] ${xhlScope} :is(p, li, dd)[data-xhl-block] {
-  font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-body-font) !important;
+  font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-apos, "xhl-apostrophe"), var(--xhl-body-font) !important;
 }
 ${xhlRoot}[data-xhl-voice]:not([data-xhl-voice="editorial"]) ${xhlScope} dt[data-xhl-block] {
-  font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-body-font) !important;
+  font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-apos, "xhl-apostrophe"), var(--xhl-body-font) !important;
 }
 ${xhlRoot}[data-xhl-voice="editorial"] ${xhlScope} dt[data-xhl-block] {
-  font-family: "xhl-punctuation", var(--xhl-heading-font) !important;
+  font-family: "xhl-punctuation", "xhl-apostrophe", var(--xhl-heading-font) !important;
 }
 ${xhlRoot}[data-xhl-voice] ${xhlScope} :is(td, th)[data-xhl-block] {
-  font-family: "xhl-punctuation", var(--xhl-sans, var(--xhl-sans-stack)) !important;
+  font-family: "xhl-punctuation", "xhl-apostrophe", var(--xhl-sans, var(--xhl-sans-stack)) !important;
 }
 ${xhlRoot}[data-xhl-voice] ${xhlScope} :is(h1, h2, h3, h4, h5, h6)${xhlSafe} {
-  font-family: var(--xhl-head-punct, "xhl-punctuation"), var(--xhl-heading-font) !important;
+  font-family: var(--xhl-head-punct, "xhl-punctuation"), var(--xhl-head-apos, "xhl-apostrophe"), var(--xhl-heading-font) !important;
 }
 ${xhlRoot}[data-xhl-voice] ${xhlScope} blockquote${xhlSafe},
 ${xhlRoot}[data-xhl-voice] ${xhlScope} blockquote${xhlSafe} p[data-xhl-block] {
@@ -1060,33 +1056,49 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h1${xhlSafe} {
   font-size: calc(var(--ff-xhl-base, 17px) * 1.46) !important;
   font-weight: 650 !important;
   line-height: 1.35 !important;
-  letter-spacing: -0.005em;
+  letter-spacing: normal;
   margin-top: 0 !important;
   margin-bottom: 0.85em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h2${xhlSafe} {
   font-size: calc(var(--ff-xhl-base, 17px) * 1.2) !important;
   font-weight: 620 !important;
-  line-height: 1.42 !important;
-  letter-spacing: 0.005em;
+  line-height: 1.4 !important;
+  letter-spacing: normal;
   margin-top: var(--xhl-section-gap, 1.85em) !important;
   margin-bottom: 0.65em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h3${xhlSafe} {
   font-size: calc(var(--ff-xhl-base, 17px) * 1.07) !important;
   font-weight: 600 !important;
-  line-height: 1.48 !important;
-  letter-spacing: 0.01em;
+  line-height: 1.45 !important;
+  letter-spacing: normal;
   margin-top: calc(var(--xhl-section-gap, 1.85em) * 0.76) !important;
   margin-bottom: 0.45em !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h4, h5, h6)${xhlSafe} {
   font-size: var(--ff-xhl-base, 17px) !important;
   font-weight: 620 !important;
-  line-height: 1.52 !important;
-  letter-spacing: 0.015em;
+  line-height: 1.5 !important;
+  letter-spacing: normal;
   margin-top: 1.3em !important;
   margin-bottom: 0.4em !important;
+}
+${xhlRoot}[data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) ${xhlScope} h1${xhlSafe},
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h1:lang(en)${xhlSafe} {
+  line-height: 1.25 !important;
+}
+${xhlRoot}[data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) ${xhlScope} h2${xhlSafe},
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h2:lang(en)${xhlSafe} {
+  line-height: 1.3 !important;
+}
+${xhlRoot}[data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) ${xhlScope} h3${xhlSafe},
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h3:lang(en)${xhlSafe} {
+  line-height: 1.35 !important;
+}
+${xhlRoot}[data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) ${xhlScope} :is(h4, h5, h6)${xhlSafe},
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h4, h5, h6):lang(en)${xhlSafe} {
+  line-height: 1.4 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > :is(h1, h2, h3, h4, h5, h6):first-child {
   margin-top: 0 !important;
@@ -1099,21 +1111,31 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h1, h2, h3) + :is(h2, h3, h4)${xh
 }
 ${xhlReply} h1 + p[data-xhl-block][data-xhl-hierarchy] {
   font-size: calc(var(--ff-xhl-base, 17px) * 1.035) !important;
-  line-height: var(--xhl-lead-leading, 1.92) !important;
+  line-height: var(--xhl-lead-leading, 1.75) !important;
+}
+${xhlReply} h1 + p[data-xhl-block][data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) {
+  line-height: var(--xhl-lead-leading, 1.5) !important;
 }
 ${xhlReply} h1 + p[data-xhl-block][data-xhl-hierarchy]:not(:last-child) {
-  margin-bottom: calc(var(--xhl-gap, 1.25em) * 1.12) !important;
+  margin-bottom: calc(var(--xhl-gap, var(--xhl-auto-gap, 1em)) * 1.12) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe} {
   font-size: calc(var(--ff-xhl-base, 17px) * 0.95) !important;
-  line-height: 1.82 !important;
+  line-height: 1.8 !important;
+}
+${xhlRoot}[data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) ${xhlScope} blockquote${xhlSafe},
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote:lang(en)${xhlSafe} {
+  line-height: 1.55 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe}:not(:last-child) {
-  margin-bottom: var(--xhl-gap, 1.25em) !important;
+  margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1em)) !important;
 }
 ${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy] {
   font-size: 1em !important;
-  line-height: 1.82 !important;
+  line-height: 1.8 !important;
+}
+${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) {
+  line-height: 1.55 !important;
 }
 ${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy]:not(:last-child) {
   margin-bottom: 0.75em !important;
@@ -1122,10 +1144,10 @@ ${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy]:last-child {
   margin-bottom: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(ul, ol)${xhlSafe}:not(:last-child) {
-  margin-bottom: var(--xhl-gap, 1.25em) !important;
+  margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1em)) !important;
 }
 ${xhlReply} li[data-xhl-block][data-xhl-hierarchy] {
-  line-height: var(--xhl-list-leading, 1.82) !important;
+  line-height: var(--xhl-list-leading, var(--xhl-auto-list, 1.7)) !important;
 }
 ${xhlReply} li[data-xhl-block][data-xhl-hierarchy] + li[data-xhl-block][data-xhl-hierarchy] {
   margin-top: var(--xhl-list-gap, 0.45em) !important;
@@ -1135,20 +1157,19 @@ ${xhlReply} dt[data-xhl-block][data-xhl-hierarchy] {
   font-size: calc(var(--ff-xhl-base, 17px) * 0.96) !important;
   font-weight: 600 !important;
   line-height: 1.55 !important;
-  letter-spacing: 0.01em;
+  letter-spacing: normal;
   margin-bottom: 0.22em !important;
 }
+${xhlReply} dt[data-xhl-block][data-xhl-hierarchy]:is([data-xhl-latin], :lang(en)) {
+  line-height: 1.4 !important;
+}
 ${xhlReply} dd[data-xhl-block][data-xhl-hierarchy] {
-  line-height: var(--xhl-list-leading, 1.82) !important;
+  line-height: var(--xhl-list-leading, var(--xhl-auto-list, 1.7)) !important;
 }
 ${xhlReply} th[data-xhl-block][data-xhl-hierarchy] {
   font-weight: 600 !important;
-  letter-spacing: 0.015em;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(strong, b):not(:where(a *, button *, pre *, code *, [data-paseo-markdown-tag="code"] *, [data-xhl-ignore] *)) {
-  letter-spacing: 0.012em;
-}
-${xhlReply} [data-xhl-block] :is(a, code, kbd, pre, samp, button, [data-paseo-markdown-tag="code"]) {
+${xhlReply} [data-xhl-block] :is(code, kbd, pre, samp, button, [data-paseo-markdown-tag="code"]) {
   letter-spacing: normal !important;
   text-autospace: no-autospace;
   text-spacing-trim: space-all;
@@ -2107,7 +2128,7 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 12;
+const FANFRAME_WEB_SINGLETON_VERSION = 13;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();

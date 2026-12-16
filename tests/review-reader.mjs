@@ -124,19 +124,26 @@ async function scene(page,live,before,theme) {
     const bq = reply.querySelector(".enrm-text blockquote p");
     const th = reply.querySelector(".enrm-text th");
     const inlineCode = reply.querySelector(".enrm-text :not(pre) > code");
+    const strong = reply.querySelector(".enrm-text strong");
+    const pStyle = p ? getComputedStyle(p) : null;
+    const h2Style = h2 ? getComputedStyle(h2) : null;
     const typography = {
       voice: chat.dataset.xhlVoice || null,
       scale: chat.dataset.xhlScale || null,
       hierarchy: chat.hasAttribute("data-xhl-hierarchy"),
       lamp: chat.hasAttribute("data-xhl-lamp"),
-      pFont: p ? getComputedStyle(p).fontFamily : "",
-      h2Font: h2 ? getComputedStyle(h2).fontFamily : "",
+      pFont: pStyle ? pStyle.fontFamily : "",
+      h2Font: h2Style ? h2Style.fontFamily : "",
       bqFont: bq ? getComputedStyle(bq).fontFamily : "",
       thFont: th ? getComputedStyle(th).fontFamily : "",
       codeFont: inlineCode ? getComputedStyle(inlineCode).fontFamily : "",
-      h2Size: h2 ? parseFloat(getComputedStyle(h2).fontSize) : 0,
+      pTracking: pStyle ? pStyle.letterSpacing : "",
+      h2Tracking: h2Style ? h2Style.letterSpacing : "",
+      strongTracking: strong ? getComputedStyle(strong).letterSpacing : "normal",
+      pLeadingRatio: pStyle ? Math.round((parseFloat(pStyle.lineHeight) / parseFloat(pStyle.fontSize)) * 100) / 100 : 0,
+      h2Size: h2Style ? parseFloat(h2Style.fontSize) : 0,
       h3Size: h3 ? parseFloat(getComputedStyle(h3).fontSize) : 0,
-      pSize: p ? parseFloat(getComputedStyle(p).fontSize) : 0,
+      pSize: pStyle ? parseFloat(pStyle.fontSize) : 0,
       bqSize: bq ? parseFloat(getComputedStyle(bq).fontSize) : 0,
     };
     return {height,mode:document.documentElement.dataset.fanframeMode,channels:channels.map(([name])=>name),
@@ -156,8 +163,14 @@ async function scene(page,live,before,theme) {
     assert.equal(info.typography.hierarchy,true);
     assert.equal(info.typography.lamp,true);
     assert.match(info.typography.pFont,/xhl-punctuation-serif/);
+    assert.match(info.typography.pFont,/xhl-apostrophe-serif/);
     assert.match(info.typography.h2Font,/xhl-punctuation(?!-serif)/);
+    assert.match(info.typography.h2Font,/xhl-apostrophe(?!-serif)/);
     assert.match(info.typography.codeFont,/Consolas|monospace/i);
+    assert.equal(info.typography.pTracking,"normal");
+    assert.equal(info.typography.h2Tracking,"normal");
+    assert.equal(info.typography.strongTracking,"normal");
+    assert.equal(info.typography.pLeadingRatio,1.8);
     assert.ok(info.typography.h2Size > info.typography.h3Size && info.typography.h3Size > info.typography.pSize);
     if (!live) {
       assert.match(info.typography.bqFont,/xhl-punctuation(?!-serif)/);
@@ -238,11 +251,27 @@ async function exercise(page) {
   await page.evaluate(()=>{
     const probe=document.createElement("div");
     probe.id="probe";
-    probe.innerHTML='<div data-testid="fanframe-rich-message"><div class="enrm-text"><p id="ok">《许可》20 秒</p></div><div data-testid="fanframe-rich-viz"><div class="enrm-text"><p>《图卡》20 秒</p></div><iframe sandbox="allow-scripts"></iframe></div><div data-testid="fanframe-media-error"><div class="enrm-text"><p>《播放器》30 秒</p></div></div><div data-testid="fanframe-ask-question-card"><div class="enrm-text"><p>《问题》30 秒</p></div></div><div class="enrm-text"><button><p>《按键》30 秒</p></button><div data-paseo-markdown-tag="pre"><p>《代码》30 秒</p></div></div></div><div class="enrm-text"><p>《旁白》60 秒</p></div>';
+    probe.innerHTML='<div data-testid="fanframe-rich-message"><div class="enrm-text"><p id="ok" style="font-size:17px">《许可》20 秒</p><p id="latin" style="font-size:17px">Please don\u2019t split active tokens while streaming across slow links.</p></div><div data-testid="fanframe-rich-viz"><div class="enrm-text"><p>《图卡》20 秒</p></div><iframe sandbox="allow-scripts"></iframe></div><div data-testid="fanframe-media-error"><div class="enrm-text"><p>《播放器》30 秒</p></div></div><div data-testid="fanframe-ask-question-card"><div class="enrm-text"><p>《问题》30 秒</p></div></div><div class="enrm-text"><button><p>《按键》30 秒</p></button><div data-paseo-markdown-tag="pre"><p>《代码》30 秒</p></div></div></div><div class="enrm-text"><p>《旁白》60 秒</p></div>';
     chat.append(probe);
   });
   await settle(page);
-  assert.deepEqual(await page.evaluate(()=>[...probe.querySelectorAll("[data-xhl-block]")].map(el=>el.id)),["ok"]);
+  assert.deepEqual(await page.evaluate(()=>[...probe.querySelectorAll("[data-xhl-block]")].map(el=>el.id)),["ok","latin"]);
+  assert.deepEqual(await page.evaluate(()=>{
+    const cjk = document.getElementById("ok");
+    const lat = document.getElementById("latin");
+    const ratio = el => Math.round((parseFloat(getComputedStyle(el).lineHeight) / parseFloat(getComputedStyle(el).fontSize)) * 100) / 100;
+    return [lat.hasAttribute("data-xhl-latin"), ratio(cjk), ratio(lat), getComputedStyle(lat).letterSpacing];
+  }),[true, 1.8, 1.55, "normal"]);
+  await page.evaluate(()=>FF.updateFanframePrefs({xhighlightScale:"relaxed"}));
+  await settle(page);
+  assert.deepEqual(await page.evaluate(()=>{
+    const cjk = document.getElementById("ok");
+    const lat = document.getElementById("latin");
+    const ratio = el => Math.round((parseFloat(getComputedStyle(el).lineHeight) / parseFloat(getComputedStyle(el).fontSize)) * 100) / 100;
+    return [ratio(cjk), ratio(lat)];
+  }),[1.95, 1.65]);
+  await page.evaluate(()=>FF.updateFanframePrefs({xhighlightScale:"balanced"}));
+  await settle(page);
   assert.ok(await page.evaluate(()=>{
     const release = FF.installFanframeWeb();
     const unchanged = document.querySelectorAll("[data-xhl-styles]").length===1;
