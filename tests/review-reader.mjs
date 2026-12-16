@@ -146,6 +146,8 @@ async function scene(page,live,before,theme) {
       pLeadingRatio: pStyle ? Math.round((parseFloat(pStyle.lineHeight) / parseFloat(pStyle.fontSize)) * 100) / 100 : 0,
       dividerHeight: dividerStyle ? dividerStyle.height : "",
       dividerBg: dividerStyle ? dividerStyle.backgroundImage : "",
+      dividerMarginLeft: dividerStyle ? dividerStyle.marginLeft : "",
+      dividerMarginRight: dividerStyle ? dividerStyle.marginRight : "",
       h2Size: h2Style ? parseFloat(h2Style.fontSize) : 0,
       h3Size: h3 ? parseFloat(getComputedStyle(h3).fontSize) : 0,
       pSize: pStyle ? parseFloat(pStyle.fontSize) : 0,
@@ -184,6 +186,8 @@ async function scene(page,live,before,theme) {
       assert.equal(info.typography.bqSize, info.typography.pSize);
       assert.equal(info.typography.dividerHeight, "5px");
       assert.match(info.typography.dividerBg, /radial-gradient/);
+      assert.equal(info.typography.dividerMarginLeft, "0px");
+      assert.ok(parseFloat(info.typography.dividerMarginRight) > 20, "Expected left-aligned divider to anchor flush left: "+info.typography.dividerMarginRight);
     } else {
       assert.match(info.typography.thFont,/xhl-punctuation(?!-serif)/);
     }
@@ -254,6 +258,154 @@ async function captureLantern(page,theme) {
   await settle(page);
   assert.equal(await page.evaluate(()=>!chat.hasAttribute("data-xhl-pinned") && !chat.hasAttribute("data-xhl-lit") && !(CSS.highlights.get("xhl-focus")?.size)),true);
   await page.setViewportSize({width:1080,height:1140});
+}
+
+function svgUri(svg) {
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+
+const mediaMarkdown = (() => {
+  const badge = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" fill="rgba(156,184,220,0.16)" stroke="#7f9bbd" stroke-width="1.2"/><circle cx="8" cy="8" r="2.6" fill="#d4a96a"/></svg>');
+  const single = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="126" viewBox="0 0 520 126"><rect width="520" height="126" fill="rgba(148,163,184,0.07)"/><line x1="24" y1="96" x2="496" y2="96" stroke="rgba(148,163,184,0.4)" stroke-width="1"/><polyline fill="none" stroke="#7f9bbd" stroke-width="1.8" points="28,82 96,68 164,74 236,42 312,50 392,30 484,36"/><circle cx="236" cy="42" r="3.5" fill="#d4a96a"/><circle cx="392" cy="30" r="3.5" fill="#d4a96a"/><text x="28" y="24" fill="#8b95a5" font-family="Consolas,monospace" font-size="11">SINGLE DIAGRAM · 520x126 · 1PX HAIRLINE FRAME</text><text x="28" y="114" fill="#8b95a5" font-family="Consolas,monospace" font-size="10">00:00          02:00          04:00          06:00</text></svg>');
+  const gridA = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="420" height="132" viewBox="0 0 420 132"><rect width="420" height="132" fill="rgba(148,163,184,0.07)"/><text x="20" y="24" fill="#8b95a5" font-family="Consolas,monospace" font-size="11">GRID A · NORTH ENVELOPE</text><rect x="20" y="42" width="112" height="14" fill="rgba(127,155,189,0.34)"/><rect x="20" y="66" width="236" height="14" fill="rgba(127,155,189,0.52)"/><rect x="20" y="90" width="178" height="14" fill="rgba(212,169,106,0.48)"/></svg>');
+  const gridB = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="420" height="132" viewBox="0 0 420 132"><rect width="420" height="132" fill="rgba(148,163,184,0.07)"/><text x="20" y="24" fill="#8b95a5" font-family="Consolas,monospace" font-size="11">GRID B · SOUTH SAMPLING WINDOW</text><line x1="20" y1="102" x2="396" y2="102" stroke="rgba(148,163,184,0.38)" stroke-width="1"/><polyline fill="none" stroke="#6fa8a8" stroke-width="1.8" points="24,88 88,62 152,70 218,46 286,58 352,38 392,44"/><circle cx="218" cy="46" r="3.2" fill="#d4a96a"/></svg>');
+  return [
+    "## 巡检手记：对齐分割线、图文混排与 Markdown 秩序",
+    `核心原则：行内状态徽标 ![状态徽标](${badge}) 与正文基线平齐不断段，淘汰 ~~旧版 40px 歪缩进与四面粗格线~~，以 \`1px\` 结构细线收纳视觉噪音，详见[巡检规范索引](https://example.org/spec)。`,
+    "首先，左对齐正文段间细线锚定左阅读起轴向右渐隐，与上下段落保持对称呼吸；遇到独立图段时自动收起相邻分割线，避免横线叠床架屋。",
+    `![站台采样单图](${single})`,
+    "换言之，单图保持自身宽高比与左起轴对齐，紧随其后的说明段顶部不再重复绘制段间细线。下方双图在同一段落内自动切换为并排自适应网格：",
+    `![北线包络](${gridA}) ![南线采样](${gridB})`,
+    "网格收束后，列表、引文、无竖框左对齐数据表与代码块共享同一版心边界：",
+    "> 现场守则：夜间记录只保留「关键阈值」与可复核结论，引文左线收敛为 2px 并以楷体轻声区分。",
+    [
+      "- 采样分级清单",
+      "  - 一级主干保持黑体零额外字距",
+      "    - 三级节点按实心圆、空心圆与方点递进",
+      "- [x] 已对齐正文左阅读轴并消除任务项重圆点",
+      "- [ ] 复核跨段键盘快捷键与注文分隔线",
+    ].join("\n"),
+    [
+      "| 巡检单元 | 采样窗口 | 偏差阈值 | 当前结论 |",
+      "| --- | --- | --- | --- |",
+      "| 北线信号机 | 250 ms | 0.40 ms | 稳定通过 |",
+      "| 南线时刻钟 | 1,200 ms | 1.15 ms | 留档复核 |",
+    ].join("\n"),
+    "---",
+    "~~~ts\nconst rule = { dividerAxis: \"follow-align\", quoteBarPx: 2 };\nexport const verify = (ok: boolean) => (ok ? \"clean\" : \"retry\");\n~~~",
+  ].join("\n\n");
+})();
+
+const richAlignmentTailHtml = (() => {
+  const fig = svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="460" height="92" viewBox="0 0 460 92"><rect width="460" height="92" fill="rgba(148,163,184,0.07)"/><line x1="20" y1="54" x2="440" y2="54" stroke="#7f9bbd" stroke-width="1.4"/><line x1="90" y1="38" x2="90" y2="70" stroke="#d4a96a" stroke-width="1.5"/><line x1="230" y1="34" x2="230" y2="74" stroke="#d4a96a" stroke-width="1.5"/><line x1="370" y1="38" x2="370" y2="70" stroke="#d4a96a" stroke-width="1.5"/><text x="20" y="23" fill="#8b95a5" font-family="Consolas,monospace" font-size="11">FIGURE · ZERO 40PX INDENT · KAITI FIGCAPTION</text></svg>');
+  return [
+    '<h3>居中双翼、右轴渐隐与图注注文</h3>',
+    '<p id="ff-center-1" style="font-size:17px;margin-top:0;text-align:center">居中章节题记：夜班交接以钟楼整点为准，双翼细线仅在居中段落间对称展开。</p>',
+    '<p id="ff-center-2" style="font-size:17px;margin-top:0;text-align:center">第二行居中题记：按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 调出检索，重点阈值以 <mark>琥珀柔光标记</mark> 提示<sup><a id="ff-fn-ref" href="#ff-fn-1" role="doc-noteref">[1]</a></sup>。</p>',
+    `<figure id="ff-figure"><img src="${fig}" alt="校对标尺"/><figcaption>图 3 · 独立 figure 图块去除 40 px 默认缩进，图注沿用楷体次级色，上下自动收起分割线。</figcaption></figure>`,
+    '<p id="ff-right-1" style="font-size:17px;margin-top:0;text-align:right">右对齐签注：北站值班室校讫（第 12 卷）</p>',
+    '<p id="ff-right-2" style="font-size:17px;margin-top:0;text-align:right">复核签章：04:30 归档入库，分割线贴右轴向左渐隐</p>',
+    '<section class="footnotes" id="ff-footnotes" role="doc-endnotes"><ol style="font-size:15px"><li id="ff-fn-1">注文 1：角标行高归零不撑裂正文行距，底部注文区以 1px 细线收束。</li></ol></section>',
+  ].join("");
+})();
+
+async function captureMarkdownMedia(page, theme) {
+  await page.evaluate(async ({md, tailHtml}) => {
+    renderMessage(md, false);
+    document.getElementById("ff-rich-tail")?.remove();
+    const tail = document.createElement("div");
+    tail.id = "ff-rich-tail";
+    tail.className = "enrm-text";
+    tail.style.display = "flex";
+    tail.style.flexDirection = "column";
+    tail.style.marginTop = "22px";
+    tail.innerHTML = tailHtml;
+    reply.append(tail);
+  }, {md: mediaMarkdown, tailHtml: richAlignmentTailHtml});
+  await settle(page);
+  const check = await page.evaluate(() => {
+    const host = reply.querySelector(".enrm-text");
+    const paras = [...host.querySelectorAll(":scope > p")];
+    const pInline = paras[0];
+    const pLeft2 = paras[1];
+    const singleImg = host.querySelector(":scope > img");
+    const pAfterSingle = paras[2];
+    const pGrid = host.querySelector(':scope > p[data-xhl-media="grid"]');
+    const pAfterGrid = paras[4];
+    const pCenter2 = document.getElementById("ff-center-2");
+    const pRight1 = document.getElementById("ff-right-1");
+    const pRight2 = document.getElementById("ff-right-2");
+    const fig = document.getElementById("ff-figure");
+    const bq = host.querySelector("blockquote");
+    const taskLi = host.querySelector('li:has(input[type="checkbox"])');
+    const taskInput = taskLi?.querySelector('input[type="checkbox"]');
+    const subUl = host.querySelector("ul ul");
+    const subSubUl = host.querySelector("ul ul ul");
+    const table = host.querySelector("table");
+    const th = host.querySelector("thead th");
+    const tr = host.querySelector("tbody tr");
+    const hr = host.querySelector("hr");
+    const pre = host.querySelector('[data-paseo-markdown-tag="pre"]');
+    const code = host.querySelector(":not(pre) > code");
+    const del = host.querySelector("s,del");
+    const link = host.querySelector("p a[href^='https://']");
+    const kbd = reply.querySelector("kbd");
+    const mark = reply.querySelector("mark");
+    const sup = reply.querySelector("sup");
+    const fnRef = document.getElementById("ff-fn-ref");
+    const footnotes = document.getElementById("ff-footnotes");
+    const beforeOf = el => getComputedStyle(el, "::before");
+    const leftB = beforeOf(pLeft2);
+    const centerB = beforeOf(pCenter2);
+    const rightB = beforeOf(pRight2);
+    const gridImgs = [...(pGrid?.querySelectorAll("img") || [])];
+    return {
+      inlineImgNotMedia: !pInline.hasAttribute("data-xhl-media") && getComputedStyle(pInline.querySelector("img")).display === "inline",
+      leftDivider: leftB.height === "5px" && leftB.marginLeft === "0px" && parseFloat(leftB.marginRight) > 30,
+      centerDivider: pCenter2.dataset.xhlAlign === "center" && Math.abs(parseFloat(centerB.marginLeft) - parseFloat(centerB.marginRight)) < 1.5 && parseFloat(centerB.marginLeft) > 30,
+      rightDivider: pRight2.dataset.xhlAlign === "right" && rightB.marginRight === "0px" && parseFloat(rightB.marginLeft) > 30,
+      noDividerAfterFigure: beforeOf(pRight1).backgroundImage === "none",
+      singleImgBox: !!singleImg && parseFloat(getComputedStyle(singleImg).borderTopWidth) === 1 && singleImg.getBoundingClientRect().width < host.getBoundingClientRect().width - 100,
+      noDividerAfterSingle: beforeOf(pAfterSingle).backgroundImage === "none",
+      gridLayout: !!pGrid && getComputedStyle(pGrid).display === "grid" && gridImgs.length === 2 &&
+        gridImgs.every(img => img.getBoundingClientRect().height > 80 && parseFloat(getComputedStyle(img).borderTopWidth) === 1) &&
+        Math.abs(gridImgs[0].getBoundingClientRect().top - gridImgs[1].getBoundingClientRect().top) < 2,
+      noDividerGrid: beforeOf(pGrid).backgroundImage === "none" && beforeOf(pAfterGrid).backgroundImage === "none",
+      figureNoIndent: getComputedStyle(fig).marginInlineStart === "0px" && /Kaiti|KaiTi|STKaiti/i.test(getComputedStyle(fig.querySelector("figcaption")).fontFamily),
+      quote2px: parseFloat(getComputedStyle(bq).borderInlineStartWidth) === 2,
+      nestedBullets: getComputedStyle(subUl).listStyleType === "circle" && getComputedStyle(subSubUl).listStyleType === "square",
+      taskHanging: getComputedStyle(taskLi).listStyleType === "none" && parseFloat(getComputedStyle(taskInput).marginLeft) < -10,
+      tableClean: getComputedStyle(table).borderCollapse === "collapse" &&
+        parseFloat(getComputedStyle(table).borderTopWidth) === 0 &&
+        parseFloat(getComputedStyle(th).borderLeftWidth) === 0 &&
+        parseFloat(getComputedStyle(th).borderRightWidth) === 0 &&
+        parseFloat(getComputedStyle(th).borderBottomWidth) === 1 &&
+        /left|start/.test(getComputedStyle(th).textAlign) &&
+        getComputedStyle(tr).backgroundColor === "rgba(0, 0, 0, 0)",
+      hr1px: parseFloat(getComputedStyle(hr).height) === 1 && parseFloat(getComputedStyle(hr).borderTopWidth) === 0,
+      pre1px: parseFloat(getComputedStyle(pre).borderTopWidth) === 1,
+      code1px: parseFloat(getComputedStyle(code).borderTopWidth) === 1,
+      del1px: getComputedStyle(del).textDecorationLine.includes("line-through") && getComputedStyle(del).textDecorationThickness === "1px",
+      linkUnderline: getComputedStyle(link).textDecorationLine.includes("underline") && getComputedStyle(link).textDecorationThickness === "1px",
+      kbd2px: parseFloat(getComputedStyle(kbd).borderBottomWidth) === 2,
+      markTinted: getComputedStyle(mark).backgroundColor !== "rgb(255, 255, 0)",
+      supZeroLeading: getComputedStyle(sup).lineHeight === "0px" && getComputedStyle(fnRef).textDecorationLine === "none",
+      footnotes1px: parseFloat(getComputedStyle(footnotes).borderTopWidth) === 1,
+    };
+  });
+  assert.ok(Object.values(check).every(Boolean), "Markdown/media check failed: " + JSON.stringify(check));
+  const height = await page.evaluate(() => Math.ceil(chat.getBoundingClientRect().height));
+  await page.setViewportSize({width: 1080, height});
+  await settle(page);
+  const file = theme + "-markdown-media.png";
+  await page.screenshot({path: join(shots, file), animations: "disabled"});
+  console.log(file, 1080 * 2, height * 2, "dividers:left/center/right+media+md");
+  await page.setViewportSize({width: 1080, height: 1140});
+  await page.evaluate(content => {
+    document.getElementById("ff-rich-tail")?.remove();
+    renderMessage(content, false);
+  }, article);
+  await settle(page);
 }
 
 async function exercise(page) {
@@ -532,10 +684,10 @@ async function captureSettings(browser,settingsCode) {
     assert.equal(await page.locator('select[aria-label="字体声部（全黑体打底）"]').inputValue(),"kaiti");
     assert.deepEqual(await page.locator('select[aria-label="字体声部（全黑体打底）"] option').evaluateAll(opts=>opts.map(o=>o.value)),["kaiti","sans","auto"]);
     assert.equal(await page.locator('select[aria-label="排版呼吸尺度"]').inputValue(),"balanced");
-    assert.equal(await page.locator('button[role="switch"][aria-label="段间居中渐隐细线"]').getAttribute("aria-checked"),"true");
-    await page.locator('button[role="switch"][aria-label="段间居中渐隐细线"]').click();
+    assert.equal(await page.locator('button[role="switch"][aria-label="段间对齐渐隐细线"]').getAttribute("aria-checked"),"true");
+    await page.locator('button[role="switch"][aria-label="段间对齐渐隐细线"]').click();
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightDividers),false);
-    await page.locator('button[role="switch"][aria-label="段间居中渐隐细线"]').click();
+    await page.locator('button[role="switch"][aria-label="段间对齐渐隐细线"]').click();
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightDividers),true);
     await page.locator('select[aria-label="排版呼吸尺度"]').selectOption("compact");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightScale),"compact");
@@ -597,6 +749,7 @@ async function run() {
       }
       for(const [i,{page,errors}] of pair.entries()) {
         if(i) await captureLantern(page,theme);
+        if(i) await captureMarkdownMedia(page,theme);
         if(i && theme==="dark") await exercise(page);
         if(i) results.push(await benchmark(page,theme));
         await page.evaluate(()=>{disposeMessage();uninstall();});
