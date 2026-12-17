@@ -1447,6 +1447,10 @@ ${xhlRoot}:focus-visible {
   outline: none !important;
   box-shadow: none !important;
 }
+/* Avoid main-thread opacity transitions across hundreds of offscreen chat blocks on hover/scroll. */
+${xhlRoot}[data-xhl-lamp] [data-xhl-block] {
+  transition: none !important;
+}
 ${xhlRoot}::-webkit-scrollbar-thumb,
 ${xhlRoot} *::-webkit-scrollbar-thumb {
   border-radius: 0 !important;
@@ -2488,13 +2492,25 @@ function mountChatReader(): () => void {
     midRanges: DomStaticRange[];
     softRanges: DomStaticRange[];
   };
+  type MsgParaCache = {
+    structureVersion: number;
+    textVersion: number;
+    paras: DomElement[];
+    steps: number[];
+    entries: ParaCache[];
+  };
   const paraCache = new WeakMap<DomElement, ParaCache>();
+  const msgParaCache = new WeakMap<DomElement, MsgParaCache>();
 
   interface ReaderEntry {
     reader: Controller;
     hadStyle: boolean;
     activeParas: Set<DomElement>;
     onScroll: () => void;
+    messages: DomElement[] | null;
+    structureVersion: number;
+    textVersion: number;
+    baseFontSize: string | null;
   }
   const readers = new Map<DomElement, ReaderEntry>();
   const theme = () =>
@@ -2575,8 +2591,11 @@ function mountChatReader(): () => void {
     return { midRanges, softRanges };
   };
 
-  const syncCycleForScroll = (scroll: DomElement, entry: ReaderEntry) => {
-    if (!canCycle || !registry) return;
+  const syncCycleForScroll = (
+    scroll: DomElement,
+    entry: ReaderEntry,
+  ): { changed: boolean; hasWindowed: boolean } => {
+    if (!canCycle || !registry) return { changed: false, hasWindowed: false };
     for (const lowName of ["xhl-step", "xhl-dim"]) {
       const ch = registry.get(lowName);
       if (ch && ch.priority !== -2) ch.priority = -2;
@@ -2586,37 +2605,89 @@ function mountChatReader(): () => void {
     const top = box.top - viewH * 0.75;
     const bottom = box.bottom + viewH * 0.75;
     const nextActive = new Set<DomElement>();
+    let changed = false;
+    let hasWindowed = false;
 
-    const messages = scroll.querySelectorAll(
-      '[data-testid="assistant-message"],[data-testid="fanframe-rich-message"]',
-    );
-    for (const msg of messages) {
-      const paras: DomElement[] = [];
-      for (const p of msg.querySelectorAll(".enrm-text > p")) {
-        if (p.getAttribute("data-xhl-media") !== null) continue;
-        if (p.closest(exclude)) continue;
-        if (p.matches("p:has(> span:only-child > a:only-child > img:only-child)")) continue;
-        paras.push(p);
+    let messages = entry.messages;
+    if (!messages) {
+      messages = Array.from(
+        scroll.querySelectorAll(
+          '[data-testid="assistant-message"],[data-testid="fanframe-rich-message"]',
+        ),
+      );
+      entry.messages = messages;
+    }
+
+    let msgStart = 0;
+    let monotonic = false;
+    if (messages.length > 16) {
+      const firstTop = messages[0]!.getBoundingClientRect().top;
+      const lastTop = messages[messages.length - 1]!.getBoundingClientRect().top;
+      if (firstTop <= lastTop) {
+        monotonic = true;
+        let lo = 0;
+        let hi = messages.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          const r = messages[mid]!.getBoundingClientRect();
+          if (r.height > 0 && r.bottom < top) lo = mid + 1;
+          else hi = mid;
+        }
+        msgStart = lo;
       }
+    }
+
+    for (let m = msgStart; m < messages.length; m++) {
+      const msg = messages[m]!;
+      const msgRect = msg.getBoundingClientRect();
+      if (monotonic && msgRect.height > 0 && msgRect.top > bottom) break;
+      if (msgRect.height === 0 || msgRect.bottom < top || msgRect.top > bottom) continue;
+
+      let msgCached = msgParaCache.get(msg);
+      if (!msgCached || msgCached.structureVersion !== entry.structureVersion) {
+        const paras: DomElement[] = [];
+        for (const p of msg.querySelectorAll(".enrm-text > p")) {
+          if (p.getAttribute("data-xhl-media") !== null) continue;
+          if (p.closest(exclude)) continue;
+          if (p.matches("p:has(> span:only-child > a:only-child > img:only-child)")) continue;
+          paras.push(p);
+        }
+        msgCached = {
+          structureVersion: entry.structureVersion,
+          textVersion: -1,
+          paras,
+          steps: [],
+          entries: [],
+        };
+        msgParaCache.set(msg, msgCached);
+      }
+      const { paras } = msgCached;
       if (!paras.length) continue;
 
-      const steps: number[] = [];
-      const entries: ParaCache[] = [];
-      let step = 0;
-      for (const p of paras) {
-        const raw = p.textContent ?? "";
-        let cached = paraCache.get(p);
-        if (!cached) {
-          cached = { raw, chunks: buildLargeProseChunks(raw), midRanges: [], softRanges: [] };
-          paraCache.set(p, cached);
-        } else if (cached.raw !== raw) {
-          cached.raw = raw;
-          cached.chunks = buildLargeProseChunks(raw);
+      if (msgCached.textVersion !== entry.textVersion) {
+        const steps: number[] = [];
+        const entries: ParaCache[] = [];
+        let step = 0;
+        for (const p of paras) {
+          const raw = p.textContent ?? "";
+          let cached = paraCache.get(p);
+          if (!cached) {
+            cached = { raw, chunks: buildLargeProseChunks(raw), midRanges: [], softRanges: [] };
+            paraCache.set(p, cached);
+          } else if (cached.raw !== raw) {
+            cached.raw = raw;
+            cached.chunks = buildLargeProseChunks(raw);
+          }
+          steps.push(step);
+          entries.push(cached);
+          step = (step + Math.max(1, cached.chunks.length)) % tierCount;
         }
-        steps.push(step);
-        entries.push(cached);
-        step = (step + Math.max(1, cached.chunks.length)) % tierCount;
+        msgCached.steps = steps;
+        msgCached.entries = entries;
+        msgCached.textVersion = entry.textVersion;
       }
+
+      const { steps, entries } = msgCached;
 
       let startIdx = 0;
       if (paras.length > 16) {
@@ -2632,11 +2703,13 @@ function mountChatReader(): () => void {
 
       for (let i = startIdx; i < paras.length; i++) {
         const p = paras[i]!;
+        if (p.getAttribute("data-xhl-media") !== null) continue;
         const rect = p.getBoundingClientRect();
         if (rect.height > 0 && rect.top > bottom) break;
         if (rect.height === 0 || rect.bottom < top) continue;
         nextActive.add(p);
         const cached = entries[i]!;
+        if (cached.raw.length >= 640) hasWindowed = true;
         const startStep = steps[i]!;
         if (cached.paintedRaw === cached.raw && cached.paintedStep === startStep) continue;
         clearParaRanges(cached);
@@ -2649,13 +2722,18 @@ function mountChatReader(): () => void {
         }
         cached.paintedRaw = cached.raw;
         cached.paintedStep = startStep;
+        changed = true;
       }
     }
 
     for (const oldP of entry.activeParas) {
-      if (!nextActive.has(oldP)) clearParaRanges(paraCache.get(oldP));
+      if (!nextActive.has(oldP)) {
+        clearParaRanges(paraCache.get(oldP));
+        changed = true;
+      }
     }
     entry.activeParas = nextActive;
+    return { changed, hasWindowed };
   };
 
   const syncBleedToneOverlay = () => {
@@ -2717,14 +2795,23 @@ function mountChatReader(): () => void {
 
   let cycleFrame = 0;
   let bleedFrame = 0;
-  const scheduleCycle = () => {
+  let bleedDirty = true;
+  const scheduleCycle = (markBleed = false) => {
+    if (markBleed) bleedDirty = true;
     if (!canCycle || cycleFrame) return;
     cycleFrame = window.requestAnimationFrame(() => {
       cycleFrame = 0;
+      let anyChanged = false;
+      let anyWindowed = false;
       for (const [scroll, entry] of readers) {
-        if (scroll.isConnected) syncCycleForScroll(scroll, entry);
+        if (scroll.isConnected) {
+          const res = syncCycleForScroll(scroll, entry);
+          if (res.changed) anyChanged = true;
+          if (res.hasWindowed) anyWindowed = true;
+        }
       }
-      if (canBleedTone) {
+      if (canBleedTone && (anyChanged || bleedDirty || anyWindowed)) {
+        bleedDirty = false;
         syncBleedToneOverlay();
         if (!bleedFrame) {
           bleedFrame = window.requestAnimationFrame(() => {
@@ -2736,13 +2823,16 @@ function mountChatReader(): () => void {
     });
   };
 
-  const syncBaseFontSize = (scroll: DomElement) => {
+  const syncBaseFontSize = (scroll: DomElement, entry?: ReaderEntry) => {
     const sample = scroll.querySelector(
       ':is([data-testid="assistant-message"],[data-testid="fanframe-rich-message"]) .enrm-text :is(p:not(h1 + p),ul,ol)',
     );
     const size = sample?.style?.getPropertyValue?.("font-size")?.trim();
     if (size && /^\d+(?:\.\d+)?px$/.test(size)) {
-      scroll.style.setProperty("--ff-xhl-base", size);
+      if (entry) entry.baseFontSize = size;
+      if (scroll.style.getPropertyValue?.("--ff-xhl-base") !== size) {
+        scroll.style.setProperty("--ff-xhl-base", size);
+      }
     }
   };
   const detach = (scroll: DomElement) => {
@@ -2791,12 +2881,21 @@ function mountChatReader(): () => void {
         flow: false,
       },
     });
-    const onScroll = () => scheduleCycle();
+    const onScroll = () => scheduleCycle(false);
     scroll.addEventListener("scroll", onScroll, { passive: true });
-    const entry: ReaderEntry = { reader, hadStyle, activeParas: new Set(), onScroll };
+    const entry: ReaderEntry = {
+      reader,
+      hadStyle,
+      activeParas: new Set(),
+      onScroll,
+      messages: null,
+      structureVersion: 0,
+      textVersion: 0,
+      baseFontSize: null,
+    };
     readers.set(scroll, entry);
-    syncBaseFontSize(scroll);
-    scheduleCycle();
+    syncBaseFontSize(scroll, entry);
+    scheduleCycle(true);
   };
   for (const scroll of document.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
   const syncPalette = () => {
@@ -2810,48 +2909,75 @@ function mountChatReader(): () => void {
   };
   activeSyncPalette = syncPalette;
   const observer = new MutationObserver((changes) => {
+    let detachedAny = false;
     for (const scroll of Array.from(readers.keys())) {
       if (scroll.isConnected && scroll.matches(CHAT_SCROLL_SELECTOR)) continue;
       detach(scroll);
+      detachedAny = true;
     }
-    let needsCycle = false;
+    let needsCycle = detachedAny;
+    const structureDirtyScrolls = new Set<DomElement>();
+    const textDirtyScrolls = new Set<DomElement>();
     for (const change of changes) {
       if (change.type === "attributes") {
         if (change.target === document.documentElement) {
           for (const { reader } of readers.values()) reader.update({ theme: theme() });
-        } else if ((change.target as DomElement).matches(CHAT_SCROLL_SELECTOR)) {
-          attach(change.target as DomElement);
+        } else {
+          const targetEl = change.target as DomElement;
+          if (targetEl.matches(CHAT_SCROLL_SELECTOR)) {
+            attach(targetEl);
+          } else {
+            const hostScroll = targetEl.closest(CHAT_SCROLL_SELECTOR);
+            if (hostScroll && readers.has(hostScroll)) {
+              structureDirtyScrolls.add(hostScroll);
+              textDirtyScrolls.add(hostScroll);
+              needsCycle = true;
+            }
+          }
         }
         continue;
       }
+      const targetEl =
+        change.target.nodeType === 1
+          ? (change.target as DomElement)
+          : change.target.parentElement;
+      const hostScroll = targetEl?.closest(CHAT_SCROLL_SELECTOR) ?? null;
       if (change.type === "characterData") {
-        if (change.target.parentElement?.closest(CHAT_SCROLL_SELECTOR)) needsCycle = true;
-        continue;
-      }
-      for (const removed of change.removedNodes) {
-        if (removed.nodeType === 1 || change.target.parentElement?.closest(CHAT_SCROLL_SELECTOR)) {
+        if (hostScroll && readers.has(hostScroll)) {
+          textDirtyScrolls.add(hostScroll);
           needsCycle = true;
         }
+        continue;
+      }
+      if (hostScroll) {
+        if (readers.has(hostScroll)) {
+          structureDirtyScrolls.add(hostScroll);
+          textDirtyScrolls.add(hostScroll);
+          needsCycle = true;
+        }
+        continue;
       }
       for (const node of change.addedNodes) {
-        if (node.nodeType !== 1) {
-          if (change.target.parentElement?.closest(CHAT_SCROLL_SELECTOR)) needsCycle = true;
-          continue;
-        }
+        if (node.nodeType !== 1) continue;
         const el = node as DomElement;
         if (el.matches(CHAT_SCROLL_SELECTOR)) attach(el);
         else {
-          const hostScroll = el.closest(CHAT_SCROLL_SELECTOR);
-          if (hostScroll) {
-            syncBaseFontSize(hostScroll);
-            needsCycle = true;
-          } else {
-            for (const scroll of el.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
-          }
+          for (const scroll of el.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
         }
       }
     }
-    if (needsCycle) scheduleCycle();
+    for (const scroll of structureDirtyScrolls) {
+      const entry = readers.get(scroll);
+      if (!entry) continue;
+      entry.messages = null;
+      entry.structureVersion += 1;
+      if (!entry.baseFontSize) syncBaseFontSize(scroll, entry);
+    }
+    for (const scroll of textDirtyScrolls) {
+      const entry = readers.get(scroll);
+      if (entry) entry.textVersion += 1;
+    }
+    if (needsCycle) scheduleCycle(true);
   });
   observer.observe(document.body, {
     childList: true,
@@ -2979,19 +3105,28 @@ function applyWebEnhancements(): void {
   const stopMotion = activePrefs.smoothMotion ? mountFanframeMotion() : () => {};
 
   // Keep the scroll-to-bottom button's right edge aligned with the composer box.
-  // Persist --ff-scroll-right on documentElement and keep the host attribute until unmount
-  // so exit animations never snap back to center.
+  // Scope --ff-scroll-right directly on the button host (never documentElement, which would
+  // invalidate styles across the entire document on the first upward scroll) and keep both the
+  // attribute and variable on the host until unmount so exit animations never snap back to center.
   let alignFrame = 0;
   let lastHost: DomElement | null = null;
+  let cachedScrollRight: string | null = null;
+  let alignNeedsMeasure = true;
+  let hostResizeObserver: DomResizeObserver | null = null;
   const clearHost = () => {
+    hostResizeObserver?.disconnect();
+    hostResizeObserver = null;
     if (lastHost) {
       lastHost.removeAttribute("data-ff-scroll-host");
+      lastHost.style.removeProperty("--ff-scroll-right");
       lastHost = null;
     }
   };
   const alignScrollButton = () => {
     alignFrame = 0;
     if (lastHost && !lastHost.isConnected) {
+      hostResizeObserver?.disconnect();
+      hostResizeObserver = null;
       lastHost = null;
     }
     const btn = document.querySelector('[data-testid="scroll-to-bottom-button"]');
@@ -3000,52 +3135,98 @@ function applyWebEnhancements(): void {
     let host: DomElement | null = null;
     let probe = btn.parentElement;
     for (let depth = 0; probe && probe !== document.body && depth < 4; depth++) {
-      if (window.getComputedStyle?.(probe)?.position === "absolute") {
+      if (probe === lastHost || window.getComputedStyle?.(probe)?.position === "absolute") {
         host = probe;
         break;
       }
       probe = probe.parentElement;
     }
     if (!host) return;
-    if (lastHost && lastHost !== host) {
+    const isNewHost = lastHost !== host;
+    if (isNewHost && lastHost) {
+      hostResizeObserver?.disconnect();
+      hostResizeObserver = null;
       lastHost.removeAttribute("data-ff-scroll-host");
+      lastHost.style.removeProperty("--ff-scroll-right");
     }
     lastHost = host;
+    if (isNewHost && typeof ResizeObserver === "function") {
+      hostResizeObserver = new ResizeObserver(() => {
+        alignNeedsMeasure = true;
+        scheduleAlign();
+      });
+      hostResizeObserver.observe(host);
+    }
+
+    let nextValue = cachedScrollRight;
+    if (isNewHost || alignNeedsMeasure || nextValue === null) {
+      const textarea = document.querySelector("textarea");
+      if (textarea) {
+        const hostRect = host.getBoundingClientRect();
+        if (hostRect.width > 0) {
+          let composerEl: DomElement = textarea;
+          let cur = textarea.parentElement;
+          while (cur && cur !== document.body) {
+            const r = cur.getBoundingClientRect();
+            if (r.width > 0 && r.width < hostRect.width - 8) {
+              composerEl = cur;
+            } else if (r.width >= hostRect.width - 8) {
+              break;
+            }
+            cur = cur.parentElement;
+          }
+          const composerRect = composerEl.getBoundingClientRect();
+          if (composerRect.width > 0) {
+            const inset = Math.max(12, Math.round(hostRect.right - composerRect.right));
+            nextValue = `${inset}px`;
+            cachedScrollRight = nextValue;
+            alignNeedsMeasure = false;
+          }
+        }
+      }
+    }
+
     if (host.getAttribute("data-ff-scroll-host") !== "true") {
       host.setAttribute("data-ff-scroll-host", "true");
     }
-
-    const textarea = document.querySelector("textarea");
-    if (!textarea) return;
-    const hostRect = host.getBoundingClientRect();
-    if (hostRect.width <= 0) return;
-    let composerEl: DomElement = textarea;
-    let cur = textarea.parentElement;
-    while (cur && cur !== document.body) {
-      const r = cur.getBoundingClientRect();
-      if (r.width > 0 && r.width < hostRect.width - 8) {
-        composerEl = cur;
-      } else if (r.width >= hostRect.width - 8) {
-        break;
-      }
-      cur = cur.parentElement;
-    }
-    const composerRect = composerEl.getBoundingClientRect();
-    if (composerRect.width <= 0) return;
-    const inset = Math.max(12, Math.round(hostRect.right - composerRect.right));
-    const nextValue = `${inset}px`;
-    if (document.documentElement.getAttribute("data-ff-scroll-right") !== nextValue) {
-      document.documentElement.setAttribute("data-ff-scroll-right", nextValue);
-      document.documentElement.style.setProperty("--ff-scroll-right", nextValue);
+    if (nextValue && host.style.getPropertyValue?.("--ff-scroll-right") !== nextValue) {
+      host.style.setProperty("--ff-scroll-right", nextValue);
     }
   };
   const scheduleAlign = () => {
     if (!alignFrame) alignFrame = window.requestAnimationFrame(alignScrollButton);
   };
+  const onAlignResize = () => {
+    alignNeedsMeasure = true;
+    scheduleAlign();
+  };
   scheduleAlign();
-  const alignObserver = new MutationObserver(() => scheduleAlign());
+  const alignObserver = new MutationObserver((records) => {
+    let relevant = Boolean(lastHost && !lastHost.isConnected);
+    if (!relevant) {
+      for (const rec of records) {
+        const target =
+          rec.target.nodeType === 1 ? (rec.target as DomElement) : rec.target.parentElement;
+        if (target?.closest(CHAT_SCROLL_SELECTOR)) continue;
+        for (const node of rec.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          const el = node as DomElement;
+          if (
+            el.matches('[data-testid="scroll-to-bottom-button"],textarea') ||
+            el.querySelector('[data-testid="scroll-to-bottom-button"],textarea')
+          ) {
+            relevant = true;
+            if (el.matches("textarea") || el.querySelector("textarea")) alignNeedsMeasure = true;
+            break;
+          }
+        }
+        if (relevant) break;
+      }
+    }
+    if (relevant) scheduleAlign();
+  });
   alignObserver.observe(document.body, { childList: true, subtree: true });
-  window.addEventListener("resize", scheduleAlign);
+  window.addEventListener("resize", onAlignResize);
 
   const stopSquareSpinners = mountSquareSpinners();
   const stopProjectTitleColors = mountProjectTitleColors();
@@ -3061,7 +3242,7 @@ function applyWebEnhancements(): void {
     if (modeFrame) window.cancelAnimationFrame(modeFrame);
     if (alignFrame) window.cancelAnimationFrame(alignFrame);
     window.removeEventListener("focus", scheduleSyncMode);
-    window.removeEventListener("resize", scheduleAlign);
+    window.removeEventListener("resize", onAlignResize);
     alignObserver.disconnect();
     clearHost();
     document.documentElement.removeAttribute("data-ff-scroll-right");
@@ -3304,7 +3485,7 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 18;
+const FANFRAME_WEB_SINGLETON_VERSION = 19;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();
@@ -3312,6 +3493,8 @@ function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSinglet
   document.documentElement.removeAttribute(MODE_ATTR);
   document.documentElement.removeAttribute(PROSE_MODE_ATTR);
   document.documentElement.removeAttribute(BG_ATTR);
+  document.documentElement.removeAttribute("data-ff-scroll-right");
+  document.documentElement.style.removeProperty("--ff-scroll-right");
   for (const style of document.head.querySelectorAll(`style[${STYLE_ATTR}="true"]`)) style.remove();
   const navMarkers = SIDEBAR_NAV_ATTRS.map((attr) => `[${attr}]`).join(",");
   for (const el of document.body.querySelectorAll(navMarkers)) {
@@ -3447,11 +3630,25 @@ function mountSquareSpinners(): () => void {
   const markedArcs = new Set<DomElement>();
   const markedHosts = new Set<DomElement>();
   const markedTabBadges = new Set<DomElement>();
+  const checkedDivs = new WeakSet<DomElement>();
+  const pendingRoots = new Set<DomElement>();
+  let needsFullScan = true;
+  let needsPrune = false;
   let frame = 0;
 
-  const inspect = (el: DomElement) => {
-    if (markedArcs.has(el) || !el.isConnected) return;
+  interface SpinnerMatch {
+    el: DomElement;
+    topColor: string;
+    parent: DomElement | null;
+    tabBadge: DomElement | null;
+  }
+
+  const probe = (el: DomElement, matches: SpinnerMatch[]) => {
+    // Spinner arcs are always empty leaf <div>s.
+    if (markedArcs.has(el) || checkedDivs.has(el) || el.firstChild || !el.isConnected) return;
     const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+    checkedDivs.add(el);
     if (rect.width < 10 || rect.width > 18 || Math.abs(rect.width - rect.height) > 2) return;
     const cs = window.getComputedStyle?.(el);
     if (!cs) return;
@@ -3465,40 +3662,70 @@ function mountSquareSpinners(): () => void {
     ) {
       return;
     }
-    markedArcs.add(el);
-    el.setAttribute("data-ff-square-arc", "true");
-    el.style.setProperty("--ff-spinner-color", topColor);
-    const parent = el.parentElement;
-    if (parent && parent !== document.body) {
-      markedHosts.add(parent);
-      parent.setAttribute("data-ff-square-spinner", "true");
-      // Hide redundant overlapping running badge inside top tab bar.
-      if (parent.closest('[role="tab"]')) {
-        const badgeContainer = parent.parentElement;
-        if (badgeContainer && badgeContainer !== document.body) {
-          const br = badgeContainer.getBoundingClientRect();
-          if (br.width >= 10 && br.width <= 20 && br.height >= 10 && br.height <= 20) {
-            markedTabBadges.add(badgeContainer);
-            badgeContainer.setAttribute("data-ff-tab-spinner", "true");
-          }
+    const parent = el.parentElement && el.parentElement !== document.body ? el.parentElement : null;
+    let tabBadge: DomElement | null = null;
+    if (parent && parent.closest('[role="tab"]')) {
+      const badgeContainer = parent.parentElement;
+      if (badgeContainer && badgeContainer !== document.body) {
+        const br = badgeContainer.getBoundingClientRect();
+        if (br.width >= 10 && br.width <= 20 && br.height >= 10 && br.height <= 20) {
+          tabBadge = badgeContainer;
         }
       }
+    }
+    matches.push({ el, topColor, parent, tabBadge });
+  };
+
+  const scanRoot = (root: DomElement, matches: SpinnerMatch[]) => {
+    if (!root.isConnected) return;
+    if (root.matches("div") && !root.firstChild) {
+      probe(root, matches);
+      return;
+    }
+    for (const el of root.querySelectorAll("div:empty")) {
+      probe(el, matches);
     }
   };
 
   const scan = () => {
     frame = 0;
-    for (const el of Array.from(markedArcs)) {
-      if (!el.isConnected) markedArcs.delete(el);
+    if (needsPrune) {
+      needsPrune = false;
+      for (const el of Array.from(markedArcs)) {
+        if (!el.isConnected) markedArcs.delete(el);
+      }
+      for (const el of Array.from(markedHosts)) {
+        if (!el.isConnected) markedHosts.delete(el);
+      }
+      for (const el of Array.from(markedTabBadges)) {
+        if (!el.isConnected) markedTabBadges.delete(el);
+      }
     }
-    for (const el of Array.from(markedHosts)) {
-      if (!el.isConnected) markedHosts.delete(el);
+
+    const matches: SpinnerMatch[] = [];
+    if (needsFullScan) {
+      needsFullScan = false;
+      pendingRoots.clear();
+      scanRoot(document.body, matches);
+    } else if (pendingRoots.size > 0) {
+      const roots = Array.from(pendingRoots);
+      pendingRoots.clear();
+      for (const root of roots) scanRoot(root, matches);
     }
-    for (const el of Array.from(markedTabBadges)) {
-      if (!el.isConnected) markedTabBadges.delete(el);
-    }
-    for (const el of document.body.querySelectorAll("div")) {
-      inspect(el);
+
+    // Apply DOM writes in a single pass after all geometry/style reads.
+    for (const { el, topColor, parent, tabBadge } of matches) {
+      markedArcs.add(el);
+      el.setAttribute("data-ff-square-arc", "true");
+      el.style.setProperty("--ff-spinner-color", topColor);
+      if (parent) {
+        markedHosts.add(parent);
+        parent.setAttribute("data-ff-square-spinner", "true");
+      }
+      if (tabBadge) {
+        markedTabBadges.add(tabBadge);
+        tabBadge.setAttribute("data-ff-tab-spinner", "true");
+      }
     }
   };
 
@@ -3507,7 +3734,28 @@ function mountSquareSpinners(): () => void {
   };
 
   schedule();
-  const observer = new MutationObserver(() => schedule());
+  const observer = new MutationObserver((records) => {
+    let hasWork = false;
+    for (const rec of records) {
+      for (const removed of rec.removedNodes) {
+        if (removed.nodeType === 1) {
+          needsPrune = true;
+          hasWork = true;
+          break;
+        }
+      }
+      for (const added of rec.addedNodes) {
+        if (added.nodeType !== 1) continue;
+        const el = added as DomElement;
+        if (el.getAttribute("data-ff-collapse-drawer") === "true") continue;
+        if (el.matches("div") || el.firstChild) {
+          pendingRoots.add(el);
+          hasWork = true;
+        }
+      }
+    }
+    if (hasWork) schedule();
+  });
   observer.observe(document.body, { childList: true, subtree: true });
 
   return () => {
@@ -3733,7 +3981,31 @@ function mountSidebarNavGrid(): () => void {
   };
 
   scan();
-  const observer = new MutationObserver(() => schedule());
+  const affectsSidebarNav = (records: DomMutationRecord[]): boolean => {
+    for (const rec of records) {
+      const target =
+        rec.target.nodeType === 1 ? (rec.target as DomElement) : rec.target.parentElement;
+      if (target?.closest(CHAT_SCROLL_SELECTOR)) continue;
+      if (rec.type === "attributes") return true;
+      if (target?.closest(SIDEBAR_NAV_SCROLL)) return true;
+      for (const node of rec.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const el = node as DomElement;
+        if (el.matches(SIDEBAR_NAV_SCROLL) || el.querySelector(SIDEBAR_NAV_SCROLL)) return true;
+      }
+      for (const node of rec.removedNodes) {
+        if (node.nodeType !== 1) continue;
+        const el = node as DomElement;
+        if (tracked.has(el) || el.matches(SIDEBAR_NAV_SCROLL) || el.querySelector(SIDEBAR_NAV_SCROLL)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const observer = new MutationObserver((records) => {
+    if (affectsSidebarNav(records)) schedule();
+  });
   observer.observe(document.body, {
     childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid", "role"],
   });
@@ -3827,7 +4099,35 @@ function mountProjectTitleColors(): () => void {
   };
 
   scan();
-  const observer = new MutationObserver(() => schedule());
+  const PROJECT_ROW_SELECTOR = '[data-testid^="sidebar-project-row-"]';
+  const affectsProjectRows = (records: DomMutationRecord[]): boolean => {
+    for (const rec of records) {
+      const target =
+        rec.target.nodeType === 1 ? (rec.target as DomElement) : rec.target.parentElement;
+      if (target?.closest(CHAT_SCROLL_SELECTOR)) continue;
+      if (target?.closest(PROJECT_ROW_SELECTOR)) return true;
+      for (const node of rec.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const el = node as DomElement;
+        if (el.matches(PROJECT_ROW_SELECTOR) || el.querySelector(PROJECT_ROW_SELECTOR)) return true;
+      }
+      for (const node of rec.removedNodes) {
+        if (node.nodeType !== 1) continue;
+        const el = node as DomElement;
+        if (
+          coloredRows.has(el) ||
+          el.matches(PROJECT_ROW_SELECTOR) ||
+          el.querySelector(PROJECT_ROW_SELECTOR)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const observer = new MutationObserver((records) => {
+    if (affectsProjectRows(records)) schedule();
+  });
   observer.observe(document.body, { childList: true, subtree: true });
 
   return () => {
@@ -4012,7 +4312,10 @@ function mountChatScrollGuard(): () => void {
       const ev = rawEvent as { ctrlKey?: boolean; deltaY?: number; target?: DomNode | null };
       if (ev.ctrlKey || typeof ev.deltaY !== "number") return;
       if (ev.deltaY < 0) {
-        if (!hasInnerScrollable(ev.target, el, "up")) {
+        if (
+          (state.followingBottom || state.initialGraceUntil > 0 || state.explicitJumpUntil > 0) &&
+          !hasInnerScrollable(ev.target, el, "up")
+        ) {
           detach(state);
         }
       } else if (ev.deltaY > 0) {
@@ -4061,7 +4364,11 @@ function mountChatScrollGuard(): () => void {
       const y = ev.touches && ev.touches.length > 0 ? ev.touches[0]?.clientY : undefined;
       if (typeof y !== "number") return;
       if (state.lastTouchY !== null) {
-        if (y > state.lastTouchY + 2 && !hasInnerScrollable(ev.target, el, "up")) {
+        if (
+          y > state.lastTouchY + 2 &&
+          (state.followingBottom || state.initialGraceUntil > 0 || state.explicitJumpUntil > 0) &&
+          !hasInnerScrollable(ev.target, el, "up")
+        ) {
           detach(state);
         } else if (y < state.lastTouchY - 2 && !hasInnerScrollable(ev.target, el, "down")) {
           noteDownwardInput();
@@ -4228,7 +4535,27 @@ function mountChatScrollGuard(): () => void {
   };
 
   scan();
-  const observer = new MutationObserver(() => schedule());
+  const observer = new MutationObserver((records) => {
+    for (const [el] of guards) {
+      if (!el.isConnected) {
+        schedule();
+        return;
+      }
+    }
+    for (const rec of records) {
+      const target =
+        rec.target.nodeType === 1 ? (rec.target as DomElement) : rec.target.parentElement;
+      if (target?.closest(CHAT_SCROLL_SELECTOR)) continue;
+      for (const node of rec.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const el = node as DomElement;
+        if (el.matches(CHAT_SCROLL_SELECTOR) || el.querySelector(CHAT_SCROLL_SELECTOR)) {
+          schedule();
+          return;
+        }
+      }
+    }
+  });
   observer.observe(document.body, { childList: true, subtree: true });
 
   return () => {

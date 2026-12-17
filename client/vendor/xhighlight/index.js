@@ -789,8 +789,9 @@ function lantern(root, eligible, signal, focus) {
     const el = e.target.closest?.("[data-xhl-block]");
     if (eligible.has(el) && !el.hasAttribute("data-xhl-media")) {
       keyboard = false;
+      const hit = focus?.(el, { x: e.clientX, y: e.clientY });
       light(el);
-      syncHit(focus?.(el, { x: e.clientX, y: e.clientY }));
+      syncHit(hit);
     }
   }, { signal });
   root.addEventListener("click", (e) => {
@@ -804,8 +805,8 @@ function lantern(root, eligible, signal, focus) {
       return;
     }
     const prevEl = current, prevSentence = sentence, wasPinned = pinned;
-    light(el);
     const hit = focus?.(el, { x: e.clientX, y: e.clientY });
+    light(el);
     if (wasPinned && prevEl === el && (!hit || hit.index === prevSentence)) {
       reset();
       return;
@@ -2196,6 +2197,8 @@ function engine(document) {
       this.full = full;
       this.manual = manual;
       this.blocks = /* @__PURE__ */ new Map();
+      this.blockList = [];
+      this.activeBlocks = /* @__PURE__ */ new Set();
       this.focused = { el: null, index: -1, count: 0, ranges: [] };
       this.scans = this.characters = 0;
       if (!roots.size) listen();
@@ -2251,12 +2254,90 @@ function engine(document) {
     }
     invalidate(block) {
       clear(block);
+      this.activeBlocks.delete(block);
       block.plans.clear();
       block.focusPlan = null;
       if (this.focused.el === block.el) this.dropFocusRanges();
     }
+    insertOrdered(addedBlocks) {
+      if (!addedBlocks.length) return;
+      const list = this.blockList;
+      if (!list.length) {
+        list.push(...addedBlocks);
+        return;
+      }
+      if (list[list.length - 1].el.compareDocumentPosition(addedBlocks[0].el) & 4) {
+        list.push(...addedBlocks);
+        return;
+      }
+      if (addedBlocks[addedBlocks.length - 1].el.compareDocumentPosition(list[0].el) & 4) {
+        list.unshift(...addedBlocks);
+        return;
+      }
+      for (const b of addedBlocks) {
+        let lo = 0, hi = list.length;
+        while (lo < hi) {
+          const mid = lo + hi >>> 1;
+          if (list[mid].el.compareDocumentPosition(b.el) & 4) lo = mid + 1;
+          else hi = mid;
+        }
+        list.splice(lo, 0, b);
+      }
+    }
+    syncSubtree(records) {
+      const added = [];
+      const removed = [];
+      let removedAny = false;
+      const dropEl = (el) => {
+        const b = this.blocks.get(el);
+        if (!b) return;
+        clear(b);
+        this.activeBlocks.delete(b);
+        if (this.focused.el === el) this.clearFocus();
+        if (this.groups) rejoin(el);
+        this.blocks.delete(el);
+        removed.push(el);
+        removedAny = true;
+      };
+      for (const rec of records) {
+        for (const node of rec.removedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE) continue;
+          if (this.blocks.has(node)) dropEl(node);
+          for (const el of node.querySelectorAll(this.selector)) {
+            if (this.blocks.has(el)) dropEl(el);
+          }
+        }
+      }
+      if (removedAny) {
+        this.blockList = this.blockList.filter((b) => this.blocks.has(b.el));
+      }
+      const addedBlocks = [];
+      const tryAdd = (el) => {
+        if (this.blocks.has(el) || el.closest(this.exclude)) return;
+        const block = { el, active: /* @__PURE__ */ new Map(), plans: /* @__PURE__ */ new Map(), streaming: false };
+        if (this.groups) this.separate(block);
+        this.blocks.set(el, block);
+        addedBlocks.push(block);
+        added.push(el);
+      };
+      for (const rec of records) {
+        for (const node of rec.addedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected || !this.root.contains(node)) continue;
+          if (node.closest(this.exclude)) continue;
+          if (node.matches(this.selector)) tryAdd(node);
+          for (const el of node.querySelectorAll(this.selector)) tryAdd(el);
+        }
+      }
+      if (addedBlocks.length) this.insertOrdered(addedBlocks);
+      if (this.focused.el && this.blocks.has(this.focused.el) && !this.focused.ranges.length) {
+        this.focus(this.focused.el, { index: this.focused.index, force: true });
+      }
+      if ((added.length || removed.length) && !this.manual) schedule();
+      return { added, removed };
+    }
     index(streaming = false) {
       const current = /* @__PURE__ */ new Map();
+      const ordered = [];
       const list = Array.from(this.root.querySelectorAll(this.selector));
       if (this.root.matches(this.selector) || this.fallback && (!list.length || Array.from(this.root.childNodes).some((n) => n.nodeType === 3 && n.data.trim()))) list.unshift(this.root);
       for (const el of list) {
@@ -2265,13 +2346,16 @@ function engine(document) {
         if (this.groups && !this.blocks.has(el)) this.separate(block);
         block.streaming = streaming && el === this.root.lastElementChild;
         current.set(el, block);
+        ordered.push(block);
       }
       for (const [el, b] of this.blocks) if (!current.has(el)) {
         clear(b);
+        this.activeBlocks.delete(b);
         if (this.focused.el === el) this.clearFocus();
         if (this.groups) rejoin(el);
       }
       this.blocks = current;
+      this.blockList = ordered;
       if (this.focused.el && current.has(this.focused.el) && !this.focused.ranges.length) {
         this.focus(this.focused.el, { index: this.focused.index, force: true });
       }
@@ -2283,6 +2367,7 @@ function engine(document) {
       if (!block) {
         block = { el, active: /* @__PURE__ */ new Map(), plans: /* @__PURE__ */ new Map() };
         this.blocks.set(el, block);
+        this.insertOrdered([block]);
         this.onBlock?.(el);
       }
       block.streaming = streaming;
@@ -2438,13 +2523,15 @@ function engine(document) {
       return { index, count };
     }
     clear() {
-      for (const b of this.blocks.values()) clear(b);
+      for (const b of this.activeBlocks) clear(b);
+      this.activeBlocks.clear();
     }
     destroy() {
       this.clear();
       this.clearFocus();
       if (this.groups) for (const block of this.blocks.values()) rejoin(block.el);
       this.blocks.clear();
+      this.blockList.length = 0;
       this.observer?.disconnect();
       roots.delete(this);
       if (!roots.size) {
@@ -2456,7 +2543,7 @@ function engine(document) {
     }
     get count() {
       let count = 0;
-      for (const b of this.blocks.values()) count += b.active.size;
+      for (const b of this.activeBlocks) count += b.active.size;
       return count;
     }
     paint(deadline = Infinity) {
@@ -2470,26 +2557,66 @@ function engine(document) {
       const top = (box?.top ?? 0) - margin, bottom = (box?.bottom ?? window.innerHeight) + margin;
       const visible = [];
       const editable = this.editable;
-      const flat = !this.full && (editable || this.scroller) && this.blocks.size > 12 && this.root.childElementCount === this.blocks.size;
-      let skip = flat ? firstParagraph(this.root.children, top) : 0;
-      for (const b of this.blocks.values()) {
-        if (skip > 0) {
-          skip--;
-          if (b.active.size) clear(b);
-          continue;
+      const ordered = this.blockList;
+      let usedFastSearch = false;
+      if (!this.full && ordered.length > 16) {
+        const firstRect = ordered[0].el.getBoundingClientRect();
+        const lastRect = ordered[ordered.length - 1].el.getBoundingClientRect();
+        if (firstRect.height > 0 && lastRect.height > 0 && firstRect.top <= lastRect.top) {
+          usedFastSearch = true;
+          let lo = 0, hi = ordered.length;
+          while (lo < hi) {
+            const mid = lo + hi >>> 1;
+            const r = ordered[mid].el.getBoundingClientRect();
+            if (r.height > 0 && r.bottom < top) lo = mid + 1;
+            else hi = mid;
+          }
+          const nextVis = /* @__PURE__ */ new Set();
+          for (let i = lo; i < ordered.length; i++) {
+            const b = ordered[i];
+            const rect = b.el.getBoundingClientRect();
+            if (rect.height > 0 && rect.top > bottom) break;
+            if (!rect.height || rect.bottom < top) continue;
+            nextVis.add(b);
+            visible.push([b, rect]);
+          }
+          for (const b of Array.from(this.activeBlocks)) {
+            if (!nextVis.has(b)) {
+              clear(b);
+              this.activeBlocks.delete(b);
+            }
+          }
         }
-        const rect = this.full ? null : b.el.getBoundingClientRect();
-        if (flat && rect.top > bottom) skip = this.blocks.size;
-        if (!this.full && (!rect.height || rect.bottom < top || rect.top > bottom)) {
-          if (b.active.size) clear(b);
-          continue;
+      }
+      if (!usedFastSearch) {
+        const flat = !this.full && (editable || this.scroller) && this.blocks.size > 12 && this.root.childElementCount === this.blocks.size;
+        let skip = flat ? firstParagraph(this.root.children, top) : 0;
+        for (const b of this.blocks.values()) {
+          if (skip > 0) {
+            skip--;
+            if (b.active.size) {
+              clear(b);
+              this.activeBlocks.delete(b);
+            }
+            continue;
+          }
+          const rect = this.full ? null : b.el.getBoundingClientRect();
+          if (flat && rect.top > bottom) skip = this.blocks.size;
+          if (!this.full && (!rect.height || rect.bottom < top || rect.top > bottom)) {
+            if (b.active.size) {
+              clear(b);
+              this.activeBlocks.delete(b);
+            }
+            continue;
+          }
+          visible.push([b, rect]);
         }
-        visible.push([b, rect]);
       }
       let worked = false;
       for (const [block, rect] of visible) {
         if (this.full) {
           clear(block);
+          this.activeBlocks.delete(block);
           block.plans.clear();
         }
         let plan = block.plans.get(this.key);
@@ -2536,6 +2663,8 @@ function engine(document) {
           if (this.scanAnchors) plan.anchors = extra.runs;
         }
         patch(block, plan, a, b, this.full, this.cues, this.options);
+        if (block.active.size) this.activeBlocks.add(block);
+        else this.activeBlocks.delete(block);
         block.window = { plan, a, b, final, pending, cues: this.cues, bleed: this.bleedKey };
         if (pending) schedule();
       }
@@ -3042,7 +3171,7 @@ var Controller = class {
     else this.root.style.removeProperty("--xhl-tile");
     if (!this.hadStyle && this.root.getAttribute("style") === "") this.root.removeAttribute("style");
   }
-  mark(el) {
+  mark(el, preAlign) {
     const { comfort, voice } = this.options;
     const voiced = voice && voice !== "auto";
     if (!voiced && !comfort.type && !comfort.hierarchy && !comfort.dividers && !comfort.spacing && !comfort.trim && !comfort.lamp && !comfort.flow) return;
@@ -3054,22 +3183,55 @@ var Controller = class {
     else el.removeAttribute("data-xhl-media");
     el.toggleAttribute("data-xhl-latin", !media && (comfort.type || comfort.hierarchy || comfort.trim || voiced) && isLatinBlock(el));
     if ((comfort.dividers || comfort.hierarchy) && el.tagName === "P") {
-      let align = this.rootAlign || "left";
-      if (hasCustomAlignHint(el, this.root)) align = readAlign(this.view.getComputedStyle(el));
-      else align = this.plainAlign ?? (this.plainAlign = readAlign(this.view.getComputedStyle(el)));
+      let align = preAlign;
+      if (align === void 0) {
+        align = this.rootAlign || "left";
+        if (hasCustomAlignHint(el, this.root)) align = readAlign(this.view.getComputedStyle(el));
+        else align = this.plainAlign ?? (this.plainAlign = readAlign(this.view.getComputedStyle(el)));
+      }
       if (align !== (this.rootAlign || "left")) el.dataset.xhlAlign = align;
       else el.removeAttribute("data-xhl-align");
     } else el.removeAttribute("data-xhl-align");
   }
+  markBatch(elements) {
+    const { comfort, voice } = this.options;
+    const voiced = voice && voice !== "auto";
+    if (!voiced && !comfort.type && !comfort.hierarchy && !comfort.dividers && !comfort.spacing && !comfort.trim && !comfort.lamp && !comfort.flow) return;
+    const list = Array.isArray(elements) ? elements : Array.from(elements);
+    const needAlign = comfort.dividers || comfort.hierarchy;
+    const aligns = needAlign ? [] : null;
+    if (needAlign) {
+      for (const el of list) {
+        if (el.tagName !== "P") {
+          aligns.push(void 0);
+          continue;
+        }
+        if (hasCustomAlignHint(el, this.root)) aligns.push(readAlign(this.view.getComputedStyle(el)));
+        else aligns.push(this.plainAlign ?? (this.plainAlign = readAlign(this.view.getComputedStyle(el))));
+      }
+    }
+    for (let i = 0; i < list.length; i++) {
+      this.mark(list[i], aligns ? aligns[i] : void 0);
+    }
+  }
   syncRootScript() {
-    const prose = [...this.marked].filter((el) => !el.hasAttribute("data-xhl-media"));
-    this.root.toggleAttribute("data-xhl-latin", prose.length > 0 && prose.every((el) => el.hasAttribute("data-xhl-latin")));
+    let hasProse = false;
+    let allLatin = true;
+    for (const el of this.marked) {
+      if (el.hasAttribute("data-xhl-media")) continue;
+      hasProse = true;
+      if (!el.hasAttribute("data-xhl-latin")) {
+        allLatin = false;
+        break;
+      }
+    }
+    this.root.toggleAttribute("data-xhl-latin", hasProse && allLatin);
   }
   decorate() {
     this.plainAlign = null;
     const previous = [...this.marked];
     this.marked.clear();
-    for (const el of this.surface.blocks.keys()) this.mark(el);
+    this.markBatch(this.surface.blocks.keys());
     for (const el of previous) if (!this.marked.has(el)) clearBlock(el);
     for (const fig of this.figures) fig.removeAttribute("data-xhl-align");
     this.figures.clear();
@@ -3108,7 +3270,9 @@ var Controller = class {
     if (this.destroyed || !records.length) return;
     const { surface, root } = this;
     const changed = /* @__PURE__ */ new Map();
+    const childRecords = [];
     let reindex = false;
+    let fullReindex = false;
     for (const record of records) {
       const node = record.target;
       const el = node.nodeType === 3 ? node.parentElement : node;
@@ -3122,7 +3286,11 @@ var Controller = class {
         else changed.set(block, null);
         continue;
       }
-      if (record.type !== "characterData") reindex = true;
+      if (record.type !== "characterData") {
+        reindex = true;
+        if (record.type === "childList") childRecords.push(record);
+        else fullReindex = true;
+      }
       if (record.type === "attributes") {
         for (const b of surface.blocks.values()) if (el.contains(b.el)) changed.set(b, null);
       }
@@ -3132,6 +3300,7 @@ var Controller = class {
         else if (changed.get(block)?.target !== node) changed.set(block, null);
       } else changed.set(block, null);
     }
+    const incremental = reindex && !fullReindex && !surface.fallback && !root.matches(surface.selector);
     this.observer.disconnect();
     for (const [block, record] of changed) {
       if (record?.added) surface.append(block.el, "", false, record.added);
@@ -3143,12 +3312,52 @@ var Controller = class {
           surface.focus(block.el, { index: surface.focused.index, force: true });
         }
       }
-      if (!reindex && this.marked.has(block.el)) this.mark(block.el);
+      if ((!reindex || incremental) && this.marked.has(block.el)) this.mark(block.el);
     }
-    if (!reindex && changed.size) this.syncRootScript();
-    if (reindex) this.index();
-    else this.watch();
-    if (changed.size || reindex) {
+    let structuralChanged = false;
+    if (incremental) {
+      const { added, removed } = surface.syncSubtree(childRecords);
+      for (const el of removed) {
+        if (this.marked.delete(el)) clearBlock(el);
+      }
+      if (added.length) this.markBatch(added);
+      for (const fig of Array.from(this.figures)) {
+        if (!fig.isConnected || !root.contains(fig)) {
+          fig.removeAttribute("data-xhl-align");
+          this.figures.delete(fig);
+        }
+      }
+      if (this.options.comfort.hierarchy) {
+        const base2 = this.rootAlign || "left";
+        const markFig = (fig) => {
+          if (fig.closest(surface.exclude)) return;
+          const align = hasCustomAlignHint(fig, root) ? readAlign(this.view.getComputedStyle(fig)) : base2;
+          if (align !== base2) {
+            fig.dataset.xhlAlign = align;
+            this.figures.add(fig);
+          }
+        };
+        for (const rec of childRecords) {
+          for (const node of rec.addedNodes) {
+            if (node.nodeType !== 1 || !node.isConnected) continue;
+            if (node.tagName === "FIGURE") markFig(node);
+            for (const fig of node.querySelectorAll("figure")) markFig(fig);
+          }
+        }
+      }
+      structuralChanged = added.length > 0 || removed.length > 0;
+      if (structuralChanged || changed.size) {
+        this.syncRootScript();
+        this.checkLight?.();
+      }
+      this.watch();
+    } else if (reindex) {
+      this.index();
+    } else {
+      if (changed.size) this.syncRootScript();
+      this.watch();
+    }
+    if (changed.size || structuralChanged || (reindex && !incremental)) {
       this.followTail();
       engine(this.doc).schedule();
     }

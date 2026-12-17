@@ -15,11 +15,11 @@
 
 ## 组件来源
 
-`client/vendor/xhighlight/index.js` 和 `index.d.ts` 原样取自 xHighLight v2.4（`997491e`）构建产物。干净商店打包不带 `node_modules`，因此只在客户端引用自包含 ESM，CSS 随组件按需挂载。请在上游修改源文件再重新构建、复制这两个文件和更新校验值。
+`client/vendor/xhighlight/index.js` 和 `index.d.ts` 基于 xHighLight v2.4（`997491e`）构建产物（本仓在 `index.js` 上附带对话滚动性能补丁：`Surface.paint()` 视口二分定位、`Controller.sync()` 增量 `childList` 索引与批量 `markBatch()` 避免读改样式抖动、以及 `lantern` 悬停先定位再切属性；下次同步上游时需合入或保留）。干净商店打包不带 `node_modules`，因此只在客户端引用自包含 ESM，CSS 随组件按需挂载。
 
 | 文件 | SHA-256 |
 | --- | --- |
-| index.js | `1df1bf9cdda1bfce802e85badfd72d834f1d9bb3cc8f834f22594a64fb9a1fa5` |
+| index.js | `c90b4595672a5eee175c9fe89036173335158333f3a74ff0d981bb928250048c` |
 | index.d.ts | `d146063fc1668cf501647fd438a854287a64f10e9789411ae286339251cf8c68` |
 
 ## 本地验证
