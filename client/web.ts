@@ -279,7 +279,7 @@ interface DomElement extends DomNode {
     removeProperty(name: string): void;
     getPropertyValue?(name: string): string;
   };
-  readonly children?: Iterable<DomElement>;
+  readonly children?: ArrayLike<DomElement> & Iterable<DomElement>;
   matches(selector: string): boolean;
   closest(selector: string): DomElement | null;
   contains?(other: DomNode | null): boolean;
@@ -502,6 +502,7 @@ declare const Image: new () => DomImageElement;
 declare const MutationObserver: new (cb: (records: DomMutationRecord[]) => void) => DomMutationObserver;
 declare const IntersectionObserver: new (
   cb: (entries: DomIntersectionEntry[]) => void,
+  options?: { rootMargin?: string },
 ) => DomIntersectionObserver;
 declare const StaticRange: new (init: {
   startContainer: DomText;
@@ -1195,6 +1196,8 @@ html[${MODE_ATTR}] [data-ff-tab-spinner="true"] {
 html[${MODE_ATTR}] [data-ff-square-spinner="true"] {
   transform: none !important;
   overflow: hidden !important;
+  contain: layout paint style !important;
+  isolation: isolate !important;
 }
 html[${MODE_ATTR}] [data-ff-square-arc="true"] {
   border: 0 !important;
@@ -1202,6 +1205,8 @@ html[${MODE_ATTR}] [data-ff-square-arc="true"] {
   background: transparent !important;
   position: relative !important;
   overflow: hidden !important;
+  contain: layout paint !important;
+  transform: translateZ(0) !important;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -1216,6 +1221,7 @@ html[${MODE_ATTR}] [data-ff-square-arc="true"]::before {
   width: 220% !important;
   height: 220% !important;
   background: conic-gradient(from 0deg, transparent 0deg 230deg, var(--ff-spinner-color, #5caaf6) 310deg 360deg) !important;
+  will-change: transform !important;
   animation: fanframe-square-orbit 900ms linear infinite !important;
   pointer-events: none !important;
 }
@@ -1368,7 +1374,6 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
     const xhlReply = `${xhlRoot} ${xhlScope}`;
     const xhlSafe =
       ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
-    const xhlLinkedSingleMedia = "p:has(> span:only-child > a:only-child > img:only-child)";
     parts.push(`
 /* Bridge xHighLight v2.4 Scheme E semantic palette, live OKLCH hue/chroma transform (zero rescan), unified sans + Kaiti quote accent, zero tracking, script-aware leading, NightGarden diamond rule motifs (left rail limited to blockquotes), constant-lightness OKLCH numberBleed halo, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
 html[${PROSE_MODE_ATTR}],
@@ -1411,31 +1416,31 @@ html[${PROSE_MODE_ATTR}] ${xhlRoot} {
   --ff-md-ol-marker: var(--xhl-marker-ink);
   --ff-ink-blue: var(--xhl-link-ink);
 }
-::highlight(paseo-fanframe-cycle-mid) {
+${xhlRoot}::highlight(paseo-fanframe-cycle-mid) {
   color: var(--ff-tier-mid);
 }
-::highlight(paseo-fanframe-cycle-soft) {
+${xhlRoot}::highlight(paseo-fanframe-cycle-soft) {
   color: var(--ff-tier-soft);
 }
-::highlight(paseo-fanframe-nb-s1) { color: var(--xhl-nb-s1); }
-::highlight(paseo-fanframe-nb-s2) { color: var(--xhl-nb-s2); }
-::highlight(paseo-fanframe-nb-s3) { color: var(--xhl-nb-s3); }
-::highlight(paseo-fanframe-nb-s4) { color: var(--xhl-nb-s4); }
-::highlight(paseo-fanframe-nb-d1) { color: var(--xhl-nb-d1); }
-::highlight(paseo-fanframe-nb-d2) { color: var(--xhl-nb-d2); }
-::highlight(paseo-fanframe-nb-d3) { color: var(--xhl-nb-d3); }
-::highlight(paseo-fanframe-nb-d4) { color: var(--xhl-nb-d4); }
+${xhlRoot}::highlight(paseo-fanframe-nb-s1) { color: var(--xhl-nb-s1); }
+${xhlRoot}::highlight(paseo-fanframe-nb-s2) { color: var(--xhl-nb-s2); }
+${xhlRoot}::highlight(paseo-fanframe-nb-s3) { color: var(--xhl-nb-s3); }
+${xhlRoot}::highlight(paseo-fanframe-nb-s4) { color: var(--xhl-nb-s4); }
+${xhlRoot}::highlight(paseo-fanframe-nb-d1) { color: var(--xhl-nb-d1); }
+${xhlRoot}::highlight(paseo-fanframe-nb-d2) { color: var(--xhl-nb-d2); }
+${xhlRoot}::highlight(paseo-fanframe-nb-d3) { color: var(--xhl-nb-d3); }
+${xhlRoot}::highlight(paseo-fanframe-nb-d4) { color: var(--xhl-nb-d4); }
 @media print, (forced-colors: active) {
-  ::highlight(paseo-fanframe-cycle-mid),
-  ::highlight(paseo-fanframe-cycle-soft),
-  ::highlight(paseo-fanframe-nb-s1),
-  ::highlight(paseo-fanframe-nb-s2),
-  ::highlight(paseo-fanframe-nb-s3),
-  ::highlight(paseo-fanframe-nb-s4),
-  ::highlight(paseo-fanframe-nb-d1),
-  ::highlight(paseo-fanframe-nb-d2),
-  ::highlight(paseo-fanframe-nb-d3),
-  ::highlight(paseo-fanframe-nb-d4) {
+  ${xhlRoot}::highlight(paseo-fanframe-cycle-mid),
+  ${xhlRoot}::highlight(paseo-fanframe-cycle-soft),
+  ${xhlRoot}::highlight(paseo-fanframe-nb-s1),
+  ${xhlRoot}::highlight(paseo-fanframe-nb-s2),
+  ${xhlRoot}::highlight(paseo-fanframe-nb-s3),
+  ${xhlRoot}::highlight(paseo-fanframe-nb-s4),
+  ${xhlRoot}::highlight(paseo-fanframe-nb-d1),
+  ${xhlRoot}::highlight(paseo-fanframe-nb-d2),
+  ${xhlRoot}::highlight(paseo-fanframe-nb-d3),
+  ${xhlRoot}::highlight(paseo-fanframe-nb-d4) {
     color: CanvasText;
   }
   ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} [data-paseo-markdown-tag="pre"]::after {
@@ -1458,20 +1463,20 @@ ${xhlRoot} *::-webkit-scrollbar-thumb {
 ${xhlRoot} :is(h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, dl, figure, table, pre, hr, .table-wrap, .footnotes, [role="doc-endnotes"], [data-footnotes]) {
   max-inline-size: 100% !important;
 }
+/* Pre-apply baseline paragraph/list typography before xHighLight marks [data-xhl-block] so newly mounted virtualized rows keep stable heights and avoid host ResizeObserver flushSync cascades. */
+${xhlReply} p:not([data-xhl-media])${xhlSafe},
 ${xhlReply} p[data-xhl-block][data-xhl-type] {
   line-height: var(--xhl-leading, var(--xhl-auto-leading, 1.8)) !important;
   letter-spacing: var(--xhl-tracking, normal);
 }
-${xhlReply} p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):not(:last-child) {
+${xhlReply} p:not([data-xhl-media]):not(:last-child)${xhlSafe},
+${xhlReply} p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:last-child) {
   margin-bottom: var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) !important;
 }
-${xhlRoot}[data-xhl-dividers] ${xhlScope} p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):not(:empty):has(+ p[data-xhl-block]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):not(:empty):not(:where(blockquote *, li *, td *, th *, dd *, [data-xhl-ignore], [data-xhl-ignore] *))) {
+${xhlRoot}[data-xhl-dividers] ${xhlScope} p[data-xhl-block][data-xhl-type][data-xhl-div-prev]:not([data-xhl-media]):not(:empty) {
   margin-bottom: var(--xhl-divider-gap, calc(var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) * 0.62)) !important;
 }
-${xhlRoot}[data-xhl-dividers] ${xhlScope} ${xhlLinkedSingleMedia}[data-xhl-block]::before,
-${xhlRoot}[data-xhl-dividers] ${xhlScope} ${xhlLinkedSingleMedia}[data-xhl-block] + p[data-xhl-block]::before {
-  display: none !important;
-}
+${xhlReply} :is(td, th)${xhlSafe},
 ${xhlReply} :is(td, th)[data-xhl-block][data-xhl-type] {
   line-height: 1.55 !important;
   letter-spacing: 0 !important;
@@ -1480,13 +1485,13 @@ ${xhlReply} :is(td, th)[data-xhl-block][data-xhl-type] {
 ${xhlReply} :is(td, th)[data-xhl-block][data-xhl-type]:is([data-xhl-latin], :lang(en)) {
   line-height: 1.4 !important;
 }
-${xhlRoot}:not([data-xhl-voice]) ${xhlScope} :is(p, li, dt, dd, td, th)[data-xhl-block]:is([data-xhl-type], [data-xhl-trim]) {
+${xhlRoot}:not([data-xhl-voice]) ${xhlScope} :is(p, li, dt, dd, td, th)${xhlSafe} {
   font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-apos, "xhl-apostrophe"), var(--xhl-sans-stack) !important;
 }
-${xhlRoot}[data-xhl-voice] ${xhlScope} :is(p, li, dt, dd)[data-xhl-block] {
+${xhlRoot}[data-xhl-voice] ${xhlScope} :is(p, li, dt, dd)${xhlSafe} {
   font-family: var(--xhl-punct, "xhl-punctuation"), var(--xhl-apos, "xhl-apostrophe"), var(--xhl-body-font) !important;
 }
-${xhlRoot}[data-xhl-voice] ${xhlScope} :is(td, th)[data-xhl-block] {
+${xhlRoot}[data-xhl-voice] ${xhlScope} :is(td, th)${xhlSafe} {
   font-family: "xhl-punctuation", "xhl-apostrophe", var(--xhl-sans, var(--xhl-sans-stack)) !important;
 }
 ${xhlRoot}[data-xhl-voice] ${xhlScope} :is(h1, h2, h3, h4, h5, h6)${xhlSafe} {
@@ -1556,15 +1561,15 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h4, h5, h6):lang(en)${xhlSafe} {
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(h1, h2, h3) + :is(h2, h3, h4)${xhlSafe} {
   margin-top: 0.6em !important;
 }
-${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):is(h1 + p, [data-xhl-lead]) {
+${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):is(h1 + p, [data-xhl-lead]) {
   box-sizing: border-box !important;
   font-size: calc(var(--ff-xhl-base, 17px) * 1.035) !important;
   line-height: var(--xhl-lead-leading, 1.75) !important;
 }
-${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):is(h1 + p, [data-xhl-lead]):is([data-xhl-latin], :lang(en)) {
+${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):is(h1 + p, [data-xhl-lead]):is([data-xhl-latin], :lang(en)) {
   line-height: var(--xhl-lead-leading, 1.5) !important;
 }
-${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)):is(h1 + p, [data-xhl-lead]):not(:last-child) {
+${xhlReply} p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):is(h1 + p, [data-xhl-lead]):not(:last-child) {
   margin-bottom: calc(var(--xhl-gap, var(--xhl-auto-gap, 1.36em)) * 1.05) !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} blockquote${xhlSafe} {
@@ -1601,18 +1606,18 @@ ${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy]:not(:last-child) {
 ${xhlReply} blockquote p[data-xhl-block][data-xhl-hierarchy]:last-child {
   margin-bottom: 0 !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} p:not([data-xhl-media]):not(:has(> span:only-child > a:only-child > img:only-child)) img${xhlSafe} {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} p:not([data-xhl-media]) img${xhlSafe} {
   display: inline !important;
   vertical-align: middle !important;
   border-radius: 0 !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media], ${xhlLinkedSingleMedia})${xhlSafe} {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media])${xhlSafe} {
   box-sizing: border-box !important;
   margin: 1.3em 0 !important;
   border-radius: 0 !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > img${xhlSafe},
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media], ${xhlLinkedSingleMedia})${xhlSafe} :is(img, video, svg) {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media])${xhlSafe} :is(img, video, svg) {
   display: block !important;
   box-sizing: border-box !important;
   width: auto !important;
@@ -1640,13 +1645,13 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > img:is([data-xhl-align="right"], [a
   margin-left: auto !important;
   margin-right: 0 !important;
 }
-${xhlRoot}[data-xhl-hierarchy][data-xhl-align="center"] ${xhlScope} :is(figure:not([data-xhl-align]), p[data-xhl-media="single"]:not([data-xhl-align]), ${xhlLinkedSingleMedia}:not([data-xhl-align]))${xhlSafe} :is(img, video, svg),
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media="single"], ${xhlLinkedSingleMedia}):is([data-xhl-align="center"], [align="center"])${xhlSafe} :is(img, video, svg) {
+${xhlRoot}[data-xhl-hierarchy][data-xhl-align="center"] ${xhlScope} :is(figure:not([data-xhl-align]), p[data-xhl-media="single"]:not([data-xhl-align]))${xhlSafe} :is(img, video, svg),
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media="single"]):is([data-xhl-align="center"], [align="center"])${xhlSafe} :is(img, video, svg) {
   margin-left: auto !important;
   margin-right: auto !important;
 }
-${xhlRoot}[data-xhl-hierarchy][data-xhl-align="right"] ${xhlScope} :is(figure:not([data-xhl-align]), p[data-xhl-media="single"]:not([data-xhl-align]), ${xhlLinkedSingleMedia}:not([data-xhl-align]))${xhlSafe} :is(img, video, svg),
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media="single"], ${xhlLinkedSingleMedia}):is([data-xhl-align="right"], [align="right"])${xhlSafe} :is(img, video, svg) {
+${xhlRoot}[data-xhl-hierarchy][data-xhl-align="right"] ${xhlScope} :is(figure:not([data-xhl-align]), p[data-xhl-media="single"]:not([data-xhl-align]))${xhlSafe} :is(img, video, svg),
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(figure, p[data-xhl-media="single"]):is([data-xhl-align="right"], [align="right"])${xhlSafe} :is(img, video, svg) {
   margin-left: auto !important;
   margin-right: 0 !important;
 }
@@ -1689,24 +1694,24 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ol${xhlSafe} {
   list-style-type: decimal !important;
   padding-inline-start: 1.45em !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe}::before {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul > li:not(:where([data-xhl-task], .task-list-item))${xhlSafe}::before {
   background-color: ${prefs.markdownPalette ? "var(--ff-md-ul-marker)" : "var(--xhl-div-dot)"};
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul ul > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe}::before {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul ul > li:not(:where([data-xhl-task], .task-list-item))${xhlSafe}::before {
   background-color: transparent;
   border-color: ${prefs.markdownPalette ? "var(--ff-md-ul-marker)" : "var(--xhl-div-dot)"};
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul ul ul > li:not(:where(:has(> input[type="checkbox"]), :has(> span > input[type="checkbox"]), :has(> p > input[type="checkbox"]), .task-list-item))${xhlSafe}::before {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} ul ul ul > li:not(:where([data-xhl-task], .task-list-item))${xhlSafe}::before {
   background-color: ${prefs.markdownPalette ? "var(--ff-md-ul-marker)" : "var(--xhl-div-dot)"};
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} li > :is(ul, ol)${xhlSafe} {
   margin-top: 0.48em !important;
   margin-bottom: 0.2em !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li:has(> input[type="checkbox"]), li:has(> span > input[type="checkbox"]), li:has(> p > input[type="checkbox"]), li.task-list-item)${xhlSafe} {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li[data-xhl-task], li.task-list-item)${xhlSafe} {
   list-style: none !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li:has(> input[type="checkbox"]), li:has(> span > input[type="checkbox"]), li:has(> p > input[type="checkbox"]), li.task-list-item)${xhlSafe}::before {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li[data-xhl-task], li.task-list-item)${xhlSafe}::before {
   display: none !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li > input[type="checkbox"], li > span > input[type="checkbox"], li > p > input[type="checkbox"])${xhlSafe} {
@@ -1717,9 +1722,11 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li > input[type="checkbox"], li >
   border-radius: 0 !important;
   accent-color: var(--xhl-bracket, var(--xhl-b)) !important;
 }
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} li${xhlSafe},
 ${xhlReply} li[data-xhl-block][data-xhl-hierarchy] {
   line-height: var(--xhl-list-leading, var(--xhl-auto-list, 1.7)) !important;
 }
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} li${xhlSafe} + li${xhlSafe},
 ${xhlReply} li[data-xhl-block][data-xhl-hierarchy] + li[data-xhl-block][data-xhl-hierarchy] {
   margin-top: var(--xhl-list-gap, 0.58em) !important;
   margin-bottom: 0 !important;
@@ -1901,10 +1908,10 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(.footnotes, [role="doc-endnotes"]
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(.footnotes, [role="doc-endnotes"], [data-footnotes])${xhlSafe} li[data-xhl-block] {
   line-height: 1.65 !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > :is(h1, h2, h3, h4, h5, h6, blockquote, table, pre, figure, hr, img, p[data-xhl-media], ${xhlLinkedSingleMedia}, .table-wrap, div:has(> table), div:has(> [data-paseo-markdown-tag="pre"])):first-child {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > :is(h1, h2, h3, h4, h5, h6, blockquote, table, pre, figure, hr, img, p[data-xhl-media], .table-wrap, div:has(> table), div:has(> [data-paseo-markdown-tag="pre"])):first-child {
   margin-top: 0 !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > :is(h1, h2, h3, h4, h5, h6, blockquote, ul, ol, dl, table, pre, figure, hr, img, p[data-xhl-media], ${xhlLinkedSingleMedia}, .table-wrap, div:has(> table), div:has(> [data-paseo-markdown-tag="pre"])):last-child {
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} > :is(h1, h2, h3, h4, h5, h6, blockquote, ul, ol, dl, table, pre, figure, hr, img, p[data-xhl-media], .table-wrap, div:has(> table), div:has(> [data-paseo-markdown-tag="pre"])):last-child {
   margin-bottom: 0 !important;
 }
 ${xhlReply} [data-xhl-block] :is(code, kbd, pre, samp, button, [data-paseo-markdown-tag="code"]) {
@@ -1926,9 +1933,9 @@ html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-bright) { color: var(--ff-pro
 html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-mid) { color: var(--ff-tier-mid); }
 html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-soft) { color: var(--ff-tier-soft); }
 @media (forced-colors: active) {
-  ::highlight(paseo-fanframe-bright),
-  ::highlight(paseo-fanframe-soft),
-  ::highlight(paseo-fanframe-mid) {
+  html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-bright),
+  html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-soft),
+  html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-mid) {
     color: CanvasText;
   }
 }
@@ -2299,18 +2306,21 @@ function mountProseLayer(): () => void {
     if (!frame) frame = window.requestAnimationFrame(render);
   };
 
-  const visibility = new IntersectionObserver((changes) => {
-    for (const change of changes) {
-      const entry = blocks.get(change.target);
-      if (!entry) continue;
-      entry.visible = change.isIntersecting;
-      if (entry.visible) enqueue(change.target);
-      else {
-        pending.delete(change.target);
-        clearEntry(entry);
+  const visibility = new IntersectionObserver(
+    (changes) => {
+      for (const change of changes) {
+        const entry = blocks.get(change.target);
+        if (!entry) continue;
+        entry.visible = change.isIntersecting;
+        if (entry.visible) enqueue(change.target);
+        else {
+          pending.delete(change.target);
+          clearEntry(entry);
+        }
       }
-    }
-  });
+    },
+    { rootMargin: "420px 0px" },
+  );
 
   const track = (el: DomElement) => {
     if (blocks.has(el) || !eligible(el)) return;
@@ -2601,6 +2611,14 @@ function mountChatReader(): () => void {
       if (ch && ch.priority !== -2) ch.priority = -2;
     }
     const box = scroll.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) {
+      if (entry.activeParas.size) {
+        for (const oldP of entry.activeParas) clearParaRanges(paraCache.get(oldP));
+        entry.activeParas.clear();
+        return { changed: true, hasWindowed: false };
+      }
+      return { changed: false, hasWindowed: false };
+    }
     const viewH = box.height > 0 ? box.height : 960;
     const top = box.top - viewH * 0.75;
     const bottom = box.bottom + viewH * 0.75;
@@ -2649,7 +2667,14 @@ function mountChatReader(): () => void {
         for (const p of msg.querySelectorAll(".enrm-text > p")) {
           if (p.getAttribute("data-xhl-media") !== null) continue;
           if (p.closest(exclude)) continue;
-          if (p.matches("p:has(> span:only-child > a:only-child > img:only-child)")) continue;
+          const pKids = p.children;
+          if (pKids && pKids.length === 1 && pKids[0]?.tagName === "SPAN") {
+            const sKids = pKids[0].children;
+            if (sKids && sKids.length === 1 && sKids[0]?.tagName === "A") {
+              const aKids = sKids[0].children;
+              if (aKids && aKids.length === 1 && aKids[0]?.tagName === "IMG") continue;
+            }
+          }
           paras.push(p);
         }
         msgCached = {
@@ -2796,14 +2821,28 @@ function mountChatReader(): () => void {
   let cycleFrame = 0;
   let bleedFrame = 0;
   let bleedDirty = true;
-  const scheduleCycle = (markBleed = false) => {
+  let allScrollsDirty = true;
+  const dirtyScrolls = new Set<DomElement>();
+  const scheduleCycle = (markBleed = false, targetScroll?: DomElement | null) => {
     if (markBleed) bleedDirty = true;
+    if (targetScroll) dirtyScrolls.add(targetScroll);
+    else allScrollsDirty = true;
     if (!canCycle || cycleFrame) return;
     cycleFrame = window.requestAnimationFrame(() => {
       cycleFrame = 0;
       let anyChanged = false;
       let anyWindowed = false;
-      for (const [scroll, entry] of readers) {
+      const targets = allScrollsDirty
+        ? Array.from(readers.entries())
+        : Array.from(dirtyScrolls)
+            .map((s) => {
+              const entry = readers.get(s);
+              return entry ? ([s, entry] as const) : null;
+            })
+            .filter((x): x is readonly [DomElement, ReaderEntry] => x !== null);
+      allScrollsDirty = false;
+      dirtyScrolls.clear();
+      for (const [scroll, entry] of targets) {
         if (scroll.isConnected) {
           const res = syncCycleForScroll(scroll, entry);
           if (res.changed) anyChanged = true;
@@ -2811,8 +2850,9 @@ function mountChatReader(): () => void {
         }
       }
       if (canBleedTone && (anyChanged || bleedDirty || anyWindowed)) {
+        const immediate = anyChanged || bleedDirty;
         bleedDirty = false;
-        syncBleedToneOverlay();
+        if (immediate) syncBleedToneOverlay();
         if (!bleedFrame) {
           bleedFrame = window.requestAnimationFrame(() => {
             bleedFrame = 0;
@@ -2881,7 +2921,7 @@ function mountChatReader(): () => void {
         flow: false,
       },
     });
-    const onScroll = () => scheduleCycle(false);
+    const onScroll = () => scheduleCycle(false, scroll);
     scroll.addEventListener("scroll", onScroll, { passive: true });
     const entry: ReaderEntry = {
       reader,
@@ -2972,12 +3012,24 @@ function mountChatReader(): () => void {
       entry.messages = null;
       entry.structureVersion += 1;
       if (!entry.baseFontSize) syncBaseFontSize(scroll, entry);
+      dirtyScrolls.add(scroll);
     }
     for (const scroll of textDirtyScrolls) {
       const entry = readers.get(scroll);
-      if (entry) entry.textVersion += 1;
+      if (entry) {
+        entry.textVersion += 1;
+        dirtyScrolls.add(scroll);
+      }
     }
-    if (needsCycle) scheduleCycle(true);
+    if (needsCycle) {
+      if (detachedAny) scheduleCycle(true);
+      else if (dirtyScrolls.size) {
+        for (const s of dirtyScrolls) {
+          scheduleCycle(true, s);
+          break;
+        }
+      }
+    }
   });
   observer.observe(document.body, {
     childList: true,
@@ -3087,6 +3139,9 @@ function applyWebEnhancements(): void {
           ? (rec.target as DomElement)
           : rec.target.parentElement;
       if (targetEl?.getAttribute(STYLE_ATTR) === "true") continue;
+      if (targetEl?.getAttribute("data-xhl-styles") !== null) continue;
+      const targetId = targetEl?.getAttribute("id") ?? "";
+      if (targetId.startsWith("Reanimated") || targetId.startsWith("enrm-")) continue;
       scheduleSyncMode();
       break;
     }
@@ -3485,7 +3540,7 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 19;
+const FANFRAME_WEB_SINGLETON_VERSION = 20;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();
@@ -4989,7 +5044,8 @@ function mountFanframeMotion(): () => void {
     for (const record of records) {
       if (record.type !== "childList") continue;
       const parentEl = record.target.nodeType === 1 ? (record.target as DomElement) : null;
-      const scopeMeta = parentEl ? findRecentClickScope(parentEl) : null;
+      const scopeMeta =
+        parentEl && recentClickScopes.size > 0 ? findRecentClickScope(parentEl) : null;
 
       for (const added of record.addedNodes) {
         if (added.nodeType !== 1) continue;
@@ -5012,8 +5068,10 @@ function mountFanframeMotion(): () => void {
           }
           continue;
         }
-        for (const card of el.querySelectorAll(CARD_SELECTOR)) {
-          playFade(card, 180, 4);
+        if (el.children && el.children.length > 0) {
+          for (const card of el.querySelectorAll(CARD_SELECTOR)) {
+            playFade(card, 180, 4);
+          }
         }
       }
 

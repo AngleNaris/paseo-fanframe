@@ -359,3 +359,108 @@ test("xHighLight incremental virtualized prepend/remove and scroll keep ranges e
   assert.equal(result.hasCycleRange, true);
   assert.equal(result.disconnectedRanges, 0);
 });
+
+test("scoped ::highlight rules inherit cleanly and hidden retained tabs stay idle during scroll", async (t) => {
+  const page = await openChat(t, {
+    proseLayering: true,
+    xhighlightTrial: true,
+    xhighlightDividers: true,
+    xhighlightBlockHierarchy: true,
+    xhighlightLamp: true,
+  });
+
+  const result = await page.evaluate(async () => {
+    // Add a second hidden RetainedPanel-style chat scroll container plus task/linked-media samples.
+    const activeChat = document.querySelector('[data-testid="agent-chat-scroll"]');
+    const sampleTurn = document.createElement("div");
+    sampleTurn.innerHTML = `
+      <div data-testid="assistant-message">
+        <div class="enrm-text">
+          <p style="font-size:17px"><span><a href="https://example.com"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="10" height="10"></a></span></p>
+          <p style="font-size:17px">第一段用于验证相邻段落 divider 标记与 128ms 数字高亮继承。</p>
+          <p style="font-size:17px">第二段跟在第一段后面，应当产生分隔线并让第一段带上 div-prev 标记。</p>
+          <ul>
+            <li><input type="checkbox" checked> 已完成任务项</li>
+            <li>普通列表项</li>
+          </ul>
+        </div>
+      </div>`;
+    activeChat.appendChild(sampleTurn);
+
+    const hiddenWrap = document.createElement("div");
+    hiddenWrap.style.display = "none";
+    const hiddenChat = activeChat.cloneNode(true);
+    hiddenChat.id = "hidden-retained-chat";
+    hiddenWrap.appendChild(hiddenChat);
+    document.body.appendChild(hiddenWrap);
+
+    for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+
+    // 1. Verify zero unscoped ::highlight(...) selectors exist in FanFrame/xHighLight style tags.
+    const unscopedHighlights = [];
+    for (const st of document.head.querySelectorAll("style")) {
+      const text = st.textContent || "";
+      const re = /(^|[\n,{;}])\s*::highlight\(/g;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        unscopedHighlights.push(text.slice(Math.max(0, m.index - 10), m.index + 40).trim());
+      }
+    }
+
+    // 2. Verify highlight colors inherit onto descendant <p> via [data-xhl-theme]::highlight(...).
+    const prosePs = sampleTurn.querySelectorAll(".enrm-text > p");
+    const mediaP = prosePs[0];
+    const firstP = prosePs[1];
+    const secondP = prosePs[2];
+    const lis = sampleTurn.querySelectorAll(".enrm-text ul > li");
+    const hlNumColor = getComputedStyle(firstP, "::highlight(xhl-number)").color;
+    const hlCycleColor = getComputedStyle(firstP, "::highlight(paseo-fanframe-cycle-mid)").color;
+    const baseTextColor = getComputedStyle(firstP).color;
+
+    // 3. Verify attribute replacements for hot :has() selectors.
+    const mediaAttr = mediaP.getAttribute("data-xhl-media");
+    const divPrevFirst = firstP.hasAttribute("data-xhl-div-prev");
+    const divPrevSecond = secondP.hasAttribute("data-xhl-div-prev");
+    const taskLiAttr = lis[0].hasAttribute("data-xhl-task");
+    const plainLiAttr = lis[1].hasAttribute("data-xhl-task");
+
+    // 4. Verify hidden retained tab blocks are NOT measured when scrolling the active tab.
+    activeChat.scrollTop = activeChat.scrollHeight;
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+
+    let hiddenBlockGbcr = 0;
+    const origGbcr = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      if (this !== hiddenChat && hiddenChat.contains(this)) hiddenBlockGbcr++;
+      return origGbcr.call(this);
+    };
+    for (let i = 0; i < 8; i++) {
+      activeChat.scrollTop -= 160;
+      await new Promise(requestAnimationFrame);
+    }
+    Element.prototype.getBoundingClientRect = origGbcr;
+
+    return {
+      unscopedHighlights,
+      hlNumColor,
+      hlCycleColor,
+      baseTextColor,
+      mediaAttr,
+      divPrevFirst,
+      divPrevSecond,
+      taskLiAttr,
+      plainLiAttr,
+      hiddenBlockGbcr,
+    };
+  });
+
+  assert.deepEqual(result.unscopedHighlights, [], "Found unscoped ::highlight rules: " + JSON.stringify(result.unscopedHighlights));
+  assert.notEqual(result.hlNumColor, result.baseTextColor, "xhl-number highlight color should inherit onto prose <p>");
+  assert.notEqual(result.hlCycleColor, result.baseTextColor, "cycle-mid highlight color should inherit onto prose <p>");
+  assert.equal(result.mediaAttr, "single");
+  assert.equal(result.divPrevFirst, true);
+  assert.equal(result.divPrevSecond, false);
+  assert.equal(result.taskLiAttr, true);
+  assert.equal(result.plainLiAttr, false);
+  assert.equal(result.hiddenBlockGbcr, 0, "Hidden retained chat blocks must not be measured on active scroll");
+});

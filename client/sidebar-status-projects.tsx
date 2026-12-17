@@ -35,7 +35,7 @@ import {
   makeProjectCollapseKey,
   sidebarStatusViewSettings,
 } from "../shared/sidebar-view";
-import { isDarkColor, syncFanframeThemeMode } from "./web";
+import { isDarkColor, readFanframePrefs, subscribeFanframePrefs, syncFanframeThemeMode } from "./web";
 
 const sidebarMessages = defineTranslations({
   resources: {
@@ -580,11 +580,22 @@ const RunningStatusRing = memo(function RunningStatusRing({
   color: string;
   backdropColor?: string;
 }) {
+  const [cssOrbitActive, setCssOrbitActive] = useState(
+    () => Platform.OS === "web" && readFanframePrefs().sharpCorners,
+  );
   const spin = useRef(
     new Animated.Value((Date.now() % STATUS_RING_PERIOD_MS) / STATUS_RING_PERIOD_MS),
   ).current;
 
   useEffect(() => {
+    if (Platform.OS !== "web") return;
+    return subscribeFanframePrefs(() => {
+      setCssOrbitActive(readFanframePrefs().sharpCorners);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (cssOrbitActive) return;
     const useNative = Platform.OS !== "web";
     const startPhase = (Date.now() % STATUS_RING_PERIOD_MS) / STATUS_RING_PERIOD_MS;
     spin.setValue(startPhase);
@@ -617,7 +628,7 @@ const RunningStatusRing = memo(function RunningStatusRing({
       firstAnim.stop();
       loopAnim?.stop();
     };
-  }, [spin]);
+  }, [cssOrbitActive, spin]);
 
   const rotate = spin.interpolate({
     inputRange: [0, 1],

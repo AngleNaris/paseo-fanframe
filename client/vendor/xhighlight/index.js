@@ -762,13 +762,24 @@ function atTail(view) {
 }
 function lantern(root, eligible, signal, focus) {
   let current = null, sentence = -1, count = 0, pinned = false, keyboard = false;
+  let ancestors = [];
   const original = root.getAttribute("tabindex");
   if (original === null) root.tabIndex = 0;
   function light(el) {
     if (current === el) return;
     current?.removeAttribute("data-xhl-current");
+    for (const a of ancestors) a.removeAttribute("data-xhl-current-ancestor");
+    ancestors = [];
     current = el;
     current?.setAttribute("data-xhl-current", "");
+    if (current) {
+      for (let p = current.parentElement; p && p !== root; p = p.parentElement) {
+        if (p.hasAttribute("data-xhl-block")) {
+          p.setAttribute("data-xhl-current-ancestor", "");
+          ancestors.push(p);
+        }
+      }
+    }
     root.toggleAttribute("data-xhl-lit", !!el);
   }
   function syncHit(hit) {
@@ -1207,37 +1218,37 @@ var style_default = `@font-face {
 :where([data-xhl-structure="on"] th:not(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {
   color: var(--xhl-heading-4,var(--xhl-heading,var(--xhl-h4)));
 }
-/* The registered ranges alone own the ink. No universal element color rules. */
-::highlight(xhl-bracket) { color: var(--xhl-bracket,var(--xhl-b)); }
-::highlight(xhl-number) { color: var(--xhl-number,var(--xhl-n)); }
-::highlight(xhl-bright) { color: var(--xhl-primary); }
-::highlight(xhl-step) { color: var(--xhl-step,var(--xhl-step-ink)); }
-::highlight(xhl-dim) { color: var(--xhl-dim,var(--xhl-dim-ink)); }
-::highlight(xhl-soft) { color: var(--xhl-soft,var(--xhl-soft-ink)); }
-::highlight(xhl-mid) { color: var(--xhl-mid,var(--xhl-mid-ink)); }
-::highlight(xhl-title) { color: var(--xhl-title,var(--xhl-t)); }
-::highlight(xhl-quote) { color: var(--xhl-quote,var(--xhl-q)); }
-::highlight(xhl-limit) { color: var(--xhl-limit,var(--xhl-l)); }
-::highlight(xhl-guarded) { color: var(--xhl-guarded,var(--xhl-g)); }
-::highlight(xhl-anchor) { color: var(--xhl-anchor,var(--xhl-a)); }
-::highlight(xhl-cue) { background-color: var(--xhl-cue,var(--xhl-c)); }
-::highlight(xhl-focus) { background-color: var(--xhl-focus-bg); }
-::highlight(xhl-nb-b1) { color: var(--xhl-nb-b1); }
-::highlight(xhl-nb-b2) { color: var(--xhl-nb-b2); }
-::highlight(xhl-nb-b3) { color: var(--xhl-nb-b3); }
-::highlight(xhl-nb-b4) { color: var(--xhl-nb-b4); }
-::highlight(xhl-nb-s1) { color: var(--xhl-nb-s1); }
-::highlight(xhl-nb-s2) { color: var(--xhl-nb-s2); }
-::highlight(xhl-nb-s3) { color: var(--xhl-nb-s3); }
-::highlight(xhl-nb-s4) { color: var(--xhl-nb-s4); }
-::highlight(xhl-nb-d1) { color: var(--xhl-nb-d1); }
-::highlight(xhl-nb-d2) { color: var(--xhl-nb-d2); }
-::highlight(xhl-nb-d3) { color: var(--xhl-nb-d3); }
-::highlight(xhl-nb-d4) { color: var(--xhl-nb-d4); }
-::highlight(xhl-nb-q1) { color: var(--xhl-nb-q1); }
-::highlight(xhl-nb-q2) { color: var(--xhl-nb-q2); }
-::highlight(xhl-nb-q3) { color: var(--xhl-nb-q3); }
-::highlight(xhl-nb-q4) { color: var(--xhl-nb-q4); }
+/* The registered ranges alone own the ink. Scope to [data-xhl-theme] so CSS Highlight Inheritance evaluates once per root instead of multiplying every descendant style recalc. */
+[data-xhl-theme]::highlight(xhl-bracket) { color: var(--xhl-bracket,var(--xhl-b)); }
+[data-xhl-theme]::highlight(xhl-number) { color: var(--xhl-number,var(--xhl-n)); }
+[data-xhl-theme]::highlight(xhl-bright) { color: var(--xhl-primary); }
+[data-xhl-theme]::highlight(xhl-step) { color: var(--xhl-step,var(--xhl-step-ink)); }
+[data-xhl-theme]::highlight(xhl-dim) { color: var(--xhl-dim,var(--xhl-dim-ink)); }
+[data-xhl-theme]::highlight(xhl-soft) { color: var(--xhl-soft,var(--xhl-soft-ink)); }
+[data-xhl-theme]::highlight(xhl-mid) { color: var(--xhl-mid,var(--xhl-mid-ink)); }
+[data-xhl-theme]::highlight(xhl-title) { color: var(--xhl-title,var(--xhl-t)); }
+[data-xhl-theme]::highlight(xhl-quote) { color: var(--xhl-quote,var(--xhl-q)); }
+[data-xhl-theme]::highlight(xhl-limit) { color: var(--xhl-limit,var(--xhl-l)); }
+[data-xhl-theme]::highlight(xhl-guarded) { color: var(--xhl-guarded,var(--xhl-g)); }
+[data-xhl-theme]::highlight(xhl-anchor) { color: var(--xhl-anchor,var(--xhl-a)); }
+[data-xhl-theme]::highlight(xhl-cue) { background-color: var(--xhl-cue,var(--xhl-c)); }
+[data-xhl-theme]::highlight(xhl-focus) { background-color: var(--xhl-focus-bg); }
+[data-xhl-theme]::highlight(xhl-nb-b1) { color: var(--xhl-nb-b1); }
+[data-xhl-theme]::highlight(xhl-nb-b2) { color: var(--xhl-nb-b2); }
+[data-xhl-theme]::highlight(xhl-nb-b3) { color: var(--xhl-nb-b3); }
+[data-xhl-theme]::highlight(xhl-nb-b4) { color: var(--xhl-nb-b4); }
+[data-xhl-theme]::highlight(xhl-nb-s1) { color: var(--xhl-nb-s1); }
+[data-xhl-theme]::highlight(xhl-nb-s2) { color: var(--xhl-nb-s2); }
+[data-xhl-theme]::highlight(xhl-nb-s3) { color: var(--xhl-nb-s3); }
+[data-xhl-theme]::highlight(xhl-nb-s4) { color: var(--xhl-nb-s4); }
+[data-xhl-theme]::highlight(xhl-nb-d1) { color: var(--xhl-nb-d1); }
+[data-xhl-theme]::highlight(xhl-nb-d2) { color: var(--xhl-nb-d2); }
+[data-xhl-theme]::highlight(xhl-nb-d3) { color: var(--xhl-nb-d3); }
+[data-xhl-theme]::highlight(xhl-nb-d4) { color: var(--xhl-nb-d4); }
+[data-xhl-theme]::highlight(xhl-nb-q1) { color: var(--xhl-nb-q1); }
+[data-xhl-theme]::highlight(xhl-nb-q2) { color: var(--xhl-nb-q2); }
+[data-xhl-theme]::highlight(xhl-nb-q3) { color: var(--xhl-nb-q3); }
+[data-xhl-theme]::highlight(xhl-nb-q4) { color: var(--xhl-nb-q4); }
 [data-xhl-block]:is([data-xhl-type],[data-xhl-trim]),
 [data-xhl-voice] [data-xhl-block] {
   font-family: var(--xhl-punct,"xhl-punctuation"),var(--xhl-apos,"xhl-apostrophe"),var(--xhl-body-font,var(--xhl-font,system-ui,sans-serif));
@@ -1248,7 +1259,7 @@ var style_default = `@font-face {
   max-inline-size: var(--xhl-width,38em);
 }
 p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:last-child) { margin-block-end: var(--xhl-gap,var(--xhl-auto-gap,1.36em)); }
-[data-xhl-dividers] p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:empty):has(+ p[data-xhl-block]:not([data-xhl-media]):not(:empty):not(:where(blockquote *,li *,td *,th *,dd *,[data-xhl-ignore],[data-xhl-ignore] *))) {
+[data-xhl-dividers] p[data-xhl-block][data-xhl-type][data-xhl-div-prev]:not([data-xhl-media]):not(:empty) {
   margin-block-end: var(--xhl-divider-gap,calc(var(--xhl-gap,var(--xhl-auto-gap,1.36em)) * .62));
 }
 [data-xhl-dividers] p[data-xhl-block]:not([data-xhl-media]):not(:empty) + p[data-xhl-block]:not([data-xhl-media]):not(:empty):not(:where(blockquote *,li *,td *,th *,dd *,[data-xhl-ignore],[data-xhl-ignore] *))::before {
@@ -1292,7 +1303,7 @@ p[data-xhl-block][data-xhl-type]:not([data-xhl-media]):not(:last-child) { margin
 [data-xhl-voice] :is(td,th)[data-xhl-block] {
   font-family: "xhl-punctuation","xhl-apostrophe",var(--xhl-sans,var(--xhl-sans-stack));
 }
-:is([data-xhl-voice],[data-xhl-hierarchy]:has([data-xhl-type],[data-xhl-trim])) :where(h1,h2,h3,h4,h5,h6):not(:where(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {
+:is([data-xhl-voice],[data-xhl-hierarchy][data-xhl-has-type]) :where(h1,h2,h3,h4,h5,h6):not(:where(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {
   font-family: var(--xhl-head-punct,"xhl-punctuation"),var(--xhl-head-apos,"xhl-apostrophe"),var(--xhl-heading-font,var(--xhl-font,system-ui,sans-serif));
 }
 [data-xhl-voice] :where(blockquote):not(:where([data-xhl-ignore],[data-xhl-ignore] *)),
@@ -1508,10 +1519,10 @@ p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):where(h1 + p,[data-x
   list-style-type: decimal;
   padding-inline-start: 1.45em;
 }
-[data-xhl-hierarchy] :where(ul > li):not(:where(:has(> input[type="checkbox"]),:has(> p > input[type="checkbox"]),.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *)) {
+[data-xhl-hierarchy] :where(ul > li):not(:where([data-xhl-task],.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *)) {
   position: relative;
 }
-[data-xhl-hierarchy] :where(ul > li):not(:where(:has(> input[type="checkbox"]),:has(> p > input[type="checkbox"]),.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
+[data-xhl-hierarchy] :where(ul > li):not(:where([data-xhl-task],.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
   content: "";
   position: absolute;
   inset-inline-start: calc(-1.3em + 1.5px);
@@ -1522,21 +1533,21 @@ p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):where(h1 + p,[data-x
   transform: rotate(45deg);
   pointer-events: none;
 }
-[data-xhl-hierarchy][data-xhl-structure="on"] :where(ul > li):not(:where(:has(> input[type="checkbox"]),:has(> p > input[type="checkbox"]),.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
+[data-xhl-hierarchy][data-xhl-structure="on"] :where(ul > li):not(:where([data-xhl-task],.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
   background-color: var(--xhl-marker,var(--xhl-marker-ink));
 }
-[data-xhl-hierarchy] :where(ul ul > li):not(:where(:has(> input[type="checkbox"]),:has(> p > input[type="checkbox"]),.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
+[data-xhl-hierarchy] :where(ul ul > li):not(:where([data-xhl-task],.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
   box-sizing: border-box;
   inline-size: 4.5px;
   block-size: 4.5px;
   background-color: transparent;
   border: 1px solid var(--xhl-line-strong);
 }
-[data-xhl-hierarchy][data-xhl-structure="on"] :where(ul ul > li):not(:where(:has(> input[type="checkbox"]),:has(> p > input[type="checkbox"]),.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
+[data-xhl-hierarchy][data-xhl-structure="on"] :where(ul ul > li):not(:where([data-xhl-task],.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
   background-color: transparent;
   border-color: var(--xhl-marker,var(--xhl-marker-ink));
 }
-[data-xhl-hierarchy] :where(ul ul ul > li):not(:where(:has(> input[type="checkbox"]),:has(> p > input[type="checkbox"]),.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
+[data-xhl-hierarchy] :where(ul ul ul > li):not(:where([data-xhl-task],.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
   inline-size: 6px;
   block-size: 1px;
   inset-inline-start: -1.3em;
@@ -1545,13 +1556,13 @@ p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):where(h1 + p,[data-x
   transform: none;
   background-color: var(--xhl-line-strong);
 }
-[data-xhl-hierarchy][data-xhl-structure="on"] :where(ul ul ul > li):not(:where(:has(> input[type="checkbox"]),:has(> p > input[type="checkbox"]),.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
+[data-xhl-hierarchy][data-xhl-structure="on"] :where(ul ul ul > li):not(:where([data-xhl-task],.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
   background-color: var(--xhl-marker,var(--xhl-marker-ink));
 }
 [data-xhl-hierarchy] :where(li > ul,li > ol):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
   margin-block: .48em .2em;
 }
-[data-xhl-hierarchy] :where(li:has(> input[type="checkbox"]),li:has(> p > input[type="checkbox"]),li.task-list-item):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
+[data-xhl-hierarchy] :where(li[data-xhl-task],li.task-list-item):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
   list-style: none;
 }
 [data-xhl-hierarchy] :where(li > input[type="checkbox"],li > p > input[type="checkbox"]):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
@@ -1812,7 +1823,7 @@ th[data-xhl-block][data-xhl-hierarchy] {
   vertical-align: top;
   margin-block-end: var(--xhl-breath,.75em);
 }
-[data-xhl-lit] [data-xhl-block]:not([data-xhl-current]):not(:has([data-xhl-current])) { opacity: var(--xhl-fade); }
+[data-xhl-lit] [data-xhl-block]:not([data-xhl-current]):not([data-xhl-current-ancestor]) { opacity: var(--xhl-fade); }
 @media (prefers-reduced-motion: no-preference) {
   [data-xhl-lamp] [data-xhl-block] { transition: opacity 140ms ease; }
   [data-xhl-flow][data-xhl-live] > p[data-xhl-block]:last-child { animation: xhl-arrive 150ms ease-out; }
@@ -1824,7 +1835,7 @@ th[data-xhl-block][data-xhl-hierarchy] {
   [data-xhl-hierarchy] :where(h1,h2,blockquote,hr)::before,
   [data-xhl-hierarchy] :where(h1,blockquote,pre,hr)::after { display: none; }
   [data-xhl-lit] [data-xhl-block] { opacity: 1 !important; }
-  ::highlight(xhl-focus) { background-color: transparent; }
+  [data-xhl-theme]::highlight(xhl-focus) { background-color: transparent; }
 }
 `;
 
@@ -2175,12 +2186,20 @@ function engine(document) {
     block.active = next;
   }
   const available2 = () => supported && !forced.matches && !print.matches && !printing;
-  function schedule() {
-    if (frame || document.hidden || !roots.size) return;
+  const dirtyRoots = /* @__PURE__ */ new Set();
+  let allDirty = false;
+  function schedule(target) {
+    if (document.hidden || !roots.size) return;
+    if (target && roots.has(target)) dirtyRoots.add(target);
+    else allDirty = true;
+    if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       const until = performance2.now() + 3;
-      for (const root of roots) if (!root.manual) root.paint(until);
+      const list = allDirty ? Array.from(roots) : Array.from(dirtyRoots);
+      allDirty = false;
+      dirtyRoots.clear();
+      for (const root of list) if (roots.has(root) && !root.manual) root.paint(until);
     });
   }
   class Surface {
@@ -2204,7 +2223,7 @@ function engine(document) {
       if (!roots.size) listen();
       roots.add(this);
       this.configure(options);
-      this.observer = ResizeObserver && new ResizeObserver(schedule);
+      this.observer = ResizeObserver && new ResizeObserver(() => schedule(this));
       this.observer?.observe(root);
     }
     configure(options) {
@@ -2233,7 +2252,7 @@ function engine(document) {
       else if (this.focused.el && this.blocks.has(this.focused.el) && !this.focused.ranges.length) {
         this.focus(this.focused.el, { index: this.focused.index, force: true });
       }
-      if (!this.manual) schedule();
+      if (!this.manual) schedule(this);
     }
     separate(block) {
       const nodes = separate(block.el);
@@ -2332,7 +2351,7 @@ function engine(document) {
       if (this.focused.el && this.blocks.has(this.focused.el) && !this.focused.ranges.length) {
         this.focus(this.focused.el, { index: this.focused.index, force: true });
       }
-      if ((added.length || removed.length) && !this.manual) schedule();
+      if ((added.length || removed.length) && !this.manual) schedule(this);
       return { added, removed };
     }
     index(streaming = false) {
@@ -2359,7 +2378,7 @@ function engine(document) {
       if (this.focused.el && current.has(this.focused.el) && !this.focused.ranges.length) {
         this.focus(this.focused.el, { index: this.focused.index, force: true });
       }
-      if (!this.manual) schedule();
+      if (!this.manual) schedule(this);
     }
     // Called after appendData, before paint. Other edits replace only the changed paragraph.
     append(el, delta, streaming, added = null) {
@@ -2392,7 +2411,7 @@ function engine(document) {
       }
       if (this.groups) this.separate(block);
       if (this.focused.el === el) this.focus(el, { index: this.focused.index, force: true });
-      if (!this.manual) schedule();
+      if (!this.manual) schedule(this);
     }
     dropFocusRanges() {
       const ch = channels.get(14);
@@ -2533,6 +2552,7 @@ function engine(document) {
       this.blocks.clear();
       this.blockList.length = 0;
       this.observer?.disconnect();
+      dirtyRoots.delete(this);
       roots.delete(this);
       if (!roots.size) {
         cancelAnimationFrame(frame);
@@ -2553,6 +2573,23 @@ function engine(document) {
         return stats;
       }
       const box = this.scroller?.getBoundingClientRect();
+      if (!this.full && box && box.width === 0 && box.height === 0) {
+        if (this.activeBlocks.size) {
+          for (const b of this.activeBlocks) clear(b);
+          this.activeBlocks.clear();
+        }
+        return stats;
+      }
+      if (!this.full && !this.scroller) {
+        const rootBox = this.root.getBoundingClientRect();
+        if (rootBox.width === 0 && rootBox.height === 0) {
+          if (this.activeBlocks.size) {
+            for (const b of this.activeBlocks) clear(b);
+            this.activeBlocks.clear();
+          }
+          return stats;
+        }
+      }
       const margin = (box?.height ?? window.innerHeight) * 0.75;
       const top = (box?.top ?? 0) - margin, bottom = (box?.bottom ?? window.innerHeight) + margin;
       const visible = [];
@@ -2634,7 +2671,7 @@ function engine(document) {
         const last = block.window;
         if (last?.plan === plan && last.a === a && last.b === b && last.final === final && last.cues === this.cues && last.bleed === this.bleedKey && !last.pending) continue;
         if (worked && performance2.now() > deadline) {
-          schedule();
+          schedule(this);
           break;
         }
         worked = true;
@@ -2666,7 +2703,7 @@ function engine(document) {
         if (block.active.size) this.activeBlocks.add(block);
         else this.activeBlocks.delete(block);
         block.window = { plan, a, b, final, pending, cues: this.cues, bleed: this.bleedKey };
-        if (pending) schedule();
+        if (pending) schedule(this);
       }
       this.characters += stats.chars;
       this.scans += stats.jobs;
@@ -2692,9 +2729,21 @@ function engine(document) {
     style.setAttribute("data-xhl-styles", prefix);
     style.textContent = style_default.replaceAll("::highlight(xhl-", "::highlight(" + prefix);
     document.head.append(style);
-    window.addEventListener("scroll", schedule, { passive: true, capture: true, signal });
-    window.addEventListener("resize", schedule, { signal });
-    document.addEventListener("visibilitychange", schedule, { signal });
+    const onWindowScroll = (e) => {
+      const t = e.target;
+      if (!t || t === document || t === window) {
+        schedule();
+        return;
+      }
+      for (const r of roots) {
+        if (r.scroller === t || r.root === t || (t.nodeType === 1 && t.contains(r.root))) {
+          schedule(r);
+        }
+      }
+    };
+    window.addEventListener("scroll", onWindowScroll, { passive: true, capture: true, signal });
+    window.addEventListener("resize", () => schedule(), { signal });
+    document.addEventListener("visibilitychange", () => schedule(), { signal });
     forced.addEventListener("change", refresh, { signal });
     print.addEventListener("change", refresh, { signal });
     window.addEventListener("beforeprint", () => {
@@ -2987,10 +3036,25 @@ function exactCopy(root, event) {
     event.preventDefault();
   }
 }
-var attributes = ["block", "type", "hierarchy", "spacing", "trim", "latin", "media", "align"];
+var attributes = ["block", "type", "hierarchy", "spacing", "trim", "latin", "media", "align", "task", "div-prev", "current", "current-ancestor"];
 var CJK_SCRIPT = /[\u2e80-\u9fff\uf900-\ufaff\u3000-\u303f\u3040-\u30ff\uac00-\ud7af\uff01-\uff60]/;
 var LATIN_PROSE = /[A-Za-z]{2,}[^A-Za-z\u2e80-\u9fff]+[A-Za-z]{2,}/;
 var LATIN_SKIP = "pre,code,kbd,samp,math,svg,script,style,[data-xhl-ignore],[hidden],[aria-hidden=true]";
+function isMediaAnchor(a) {
+  let inner = 0;
+  for (let c = a.firstChild; c; c = c.nextSibling) {
+    if (c.nodeType === 3) {
+      if (/\S/.test(c.data)) return false;
+      continue;
+    }
+    if (c.nodeType === 1 && (c.tagName === "IMG" || c.tagName === "PICTURE" || c.tagName === "SVG")) {
+      inner++;
+      continue;
+    }
+    return false;
+  }
+  return inner === 1;
+}
 function mediaKind(el) {
   if (el.tagName !== "P") return null;
   let count = 0;
@@ -3006,24 +3070,19 @@ function mediaKind(el) {
       count++;
       continue;
     }
-    if (tag === "A") {
-      let inner = 0, ok = true;
-      for (let c = n.firstChild; c; c = c.nextSibling) {
-        if (c.nodeType === 3) {
-          if (/\S/.test(c.data)) {
-            ok = false;
-            break;
-          }
-          continue;
+    if (tag === "A" && isMediaAnchor(n)) {
+      count++;
+      continue;
+    }
+    if (tag === "SPAN" && el.childElementCount === 1 && n.childElementCount === 1 && n.firstElementChild?.tagName === "A" && isMediaAnchor(n.firstElementChild)) {
+      let onlyChildOk = true;
+      for (let sc = n.firstChild; sc; sc = sc.nextSibling) {
+        if (sc.nodeType === 3 && /\S/.test(sc.data)) {
+          onlyChildOk = false;
+          break;
         }
-        if (c.nodeType === 1 && (c.tagName === "IMG" || c.tagName === "PICTURE" || c.tagName === "SVG")) {
-          inner++;
-          continue;
-        }
-        ok = false;
-        break;
       }
-      if (ok && inner === 1) {
+      if (onlyChildOk) {
         count++;
         continue;
       }
@@ -3031,6 +3090,33 @@ function mediaKind(el) {
     return null;
   }
   return count > 1 ? "grid" : count === 1 ? "single" : null;
+}
+function isTaskListItem(el) {
+  if (el.tagName !== "LI") return false;
+  for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
+    if (c.tagName === "INPUT" && c.getAttribute("type") === "checkbox") return true;
+    if (c.tagName === "P" || c.tagName === "SPAN") {
+      for (let g = c.firstElementChild; g; g = g.nextElementSibling) {
+        if (g.tagName === "INPUT" && g.getAttribute("type") === "checkbox") return true;
+      }
+    }
+  }
+  return false;
+}
+function isDividerProseP(el) {
+  return Boolean(
+    el &&
+    el.tagName === "P" &&
+    el.hasAttribute("data-xhl-block") &&
+    !el.hasAttribute("data-xhl-media") &&
+    el.childNodes.length > 0 &&
+    !el.closest("blockquote,li,td,th,dd,[data-xhl-ignore]")
+  );
+}
+function syncDivPrev(el) {
+  if (!el || el.tagName !== "P") return;
+  const ok = isDividerProseP(el) && isDividerProseP(el.nextElementSibling);
+  el.toggleAttribute("data-xhl-div-prev", ok);
 }
 function readAlign(cs) {
   const ta = cs.textAlign || "";
@@ -3181,6 +3267,11 @@ var Controller = class {
     const media = comfort.hierarchy || comfort.dividers || comfort.type || comfort.lamp ? mediaKind(el) : null;
     if (media) el.dataset.xhlMedia = media;
     else el.removeAttribute("data-xhl-media");
+    if (comfort.hierarchy && el.tagName === "LI") {
+      el.toggleAttribute("data-xhl-task", isTaskListItem(el));
+    } else if (el.hasAttribute("data-xhl-task")) {
+      el.removeAttribute("data-xhl-task");
+    }
     el.toggleAttribute("data-xhl-latin", !media && (comfort.type || comfort.hierarchy || comfort.trim || voiced) && isLatinBlock(el));
     if ((comfort.dividers || comfort.hierarchy) && el.tagName === "P") {
       let align = preAlign;
@@ -3192,6 +3283,12 @@ var Controller = class {
       if (align !== (this.rootAlign || "left")) el.dataset.xhlAlign = align;
       else el.removeAttribute("data-xhl-align");
     } else el.removeAttribute("data-xhl-align");
+    if (comfort.dividers && el.tagName === "P") {
+      syncDivPrev(el);
+      syncDivPrev(el.previousElementSibling);
+    } else if (el.hasAttribute("data-xhl-div-prev")) {
+      el.removeAttribute("data-xhl-div-prev");
+    }
   }
   markBatch(elements) {
     const { comfort, voice } = this.options;
@@ -3226,6 +3323,8 @@ var Controller = class {
       }
     }
     this.root.toggleAttribute("data-xhl-latin", hasProse && allLatin);
+    const { comfort } = this.options;
+    this.root.toggleAttribute("data-xhl-has-type", !!(this.marked.size && (comfort.type || comfort.trim)));
   }
   decorate() {
     this.plainAlign = null;
@@ -3321,6 +3420,11 @@ var Controller = class {
         if (this.marked.delete(el)) clearBlock(el);
       }
       if (added.length) this.markBatch(added);
+      if (this.options.comfort.dividers && removed.length) {
+        for (const rec of childRecords) {
+          if (rec.previousSibling?.nodeType === 1) syncDivPrev(rec.previousSibling);
+        }
+      }
       for (const fig of Array.from(this.figures)) {
         if (!fig.isConnected || !root.contains(fig)) {
           fig.removeAttribute("data-xhl-align");
@@ -3359,7 +3463,7 @@ var Controller = class {
     }
     if (changed.size || structuralChanged || (reindex && !incremental)) {
       this.followTail();
-      engine(this.doc).schedule();
+      engine(this.doc).schedule(surface);
     }
   }
   followTail() {
@@ -3415,7 +3519,7 @@ var Controller = class {
     this.marked.clear();
     for (const fig of this.figures) fig.removeAttribute("data-xhl-align");
     this.figures.clear();
-    for (const name of ["theme", "guard", "rhythm", "structure", "scale", "voice", "hierarchy", "dividers", "paper", "grain", "flow", "lamp", "lit", "pinned", "latin", "align"]) this.root.removeAttribute("data-xhl-" + name);
+    for (const name of ["theme", "guard", "rhythm", "structure", "scale", "voice", "hierarchy", "dividers", "paper", "grain", "flow", "lamp", "lit", "pinned", "latin", "align", "has-type"]) this.root.removeAttribute("data-xhl-" + name);
     this.resetPalette();
     this.resetTile();
     owners.delete(this.root);
