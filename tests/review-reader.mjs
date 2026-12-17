@@ -89,7 +89,6 @@ async function open(browser,bundle,theme,before) {
     }
     document.documentElement.style.setProperty("--colors-surface0",palette.background);
     document.documentElement.className=theme;
-    if (!before) localStorage.setItem("paseo-fanframe:prefs:v1",JSON.stringify({xhighlightTrial:true}));
     window.uninstall=FF.installFanframeWeb();
     return palette;
   },{theme,before});
@@ -180,7 +179,7 @@ async function scene(page,live,before,theme) {
     assert.ok(info.channels.includes("paseo-fanframe-cycle-mid"), "missing cycle-mid in " + JSON.stringify(info.channels));
     assert.ok(info.channels.includes("paseo-fanframe-cycle-soft"), "missing cycle-soft in " + JSON.stringify(info.channels));
     assert.equal(info.typography.voice,"kaiti");
-    assert.equal(info.typography.scale,"balanced");
+    assert.equal(info.typography.scale,null);
     assert.equal(info.typography.hierarchy,true);
     assert.equal(info.typography.dividers,true);
     assert.equal(info.typography.lamp,true);
@@ -529,7 +528,8 @@ async function exercise(page) {
   assert.ok(await page.evaluate(()=>!document.querySelector("[data-xhl-theme],[data-xhl-block],[data-xhl-styles]") &&
     !!CSS.highlights.get("paseo-fanframe-bracket")?.size && !CSS.highlights.has("xhl-title")));
   await page.evaluate(()=>FF.updateFanframePrefs({proseLayering:false,xhighlightTrial:true}));
-  assert.ok(await page.evaluate(()=>CSS.highlights.size===0&&!document.querySelector("[data-xhl-styles]")));
+  await settle(page);
+  assert.ok(await page.evaluate(()=>!!CSS.highlights.get("xhl-title")?.size));
   await page.evaluate(()=>FF.updateFanframePrefs({proseLayering:true}));
   await settle(page);
   assert.ok(await page.evaluate(()=>!!CSS.highlights.get("xhl-title")?.size));
@@ -752,6 +752,9 @@ async function settingsPlugin() {
 
 async function captureSettings(browser,settingsCode) {
   const page = await browser.newPage({offline:true,viewport:{width:920,height:960},deviceScaleFactor:2,colorScheme:"dark",reducedMotion:"reduce"});
+  page.setDefaultTimeout(4500);
+  const errors = [];
+  page.on("pageerror",e=>errors.push(String(e)));
   try {
     await page.route("**/*",route=>route.request().url()===entry ? route.fulfill({contentType:"text/html",body:
       '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:28px 36px}</style></head><body><div id="settings-root" style="max-width:848px;margin:auto"></div></body></html>'}) : route.abort());
@@ -774,77 +777,213 @@ async function captureSettings(browser,settingsCode) {
     });
     await page.addScriptTag({content:settingsCode});
     await page.evaluate(()=>{
-      const base = FFS.FANFRAME_DARK_THEME.colors;
-      const c = {...base,surface0:base.background,surface1:base.raised,surface2:base.control,foregroundMuted:base.mutedForeground,accentForeground:"#ffffff",statusDanger:"#e06c75"};
-      window.__settingsColors = c;
-      document.documentElement.style.background = c.surface0;
-      document.body.style.background = c.surface0;
       window.__releaseWeb = FFS.installFanframeWeb();
       const root = window.__hostCreateRoot(document.getElementById("settings-root"));
-      root.render(window.__hostReact.createElement(FFS.FanframeSettings,{theme:{colors:c},layout:{compact:false}}));
+      window.showSettings = (light,key = "initial") => {
+        const base = (light ? FFS.FANFRAME_LIGHT_THEME : FFS.FANFRAME_DARK_THEME).colors;
+        const c = {...base,surface0:base.background,surface1:base.raised,surface2:base.control,foregroundMuted:base.mutedForeground,accentForeground:"#ffffff",statusDanger:"#e06c75"};
+        window.__settingsColors = c;
+        document.documentElement.style.background = c.surface0;
+        document.body.style.background = c.surface0;
+        root.render(window.__hostReact.createElement(FFS.FanframeSettings,{key,theme:{colors:c},layout:{compact:false}}));
+      };
+      showSettings(false);
     });
     await settle(page);
-    assert.equal(await page.locator('select[aria-label="舒适阅读背景色"]').inputValue(),"auto");
-    assert.deepEqual(
-      await page.locator('select[aria-label="舒适阅读背景色"] option').evaluateAll(opts=>opts.map(o=>o.value)),
-      ["auto","paper","parchment","sage","night","navy","oled"],
-    );
-    await page.locator('select[aria-label="舒适阅读背景色"]').selectOption("parchment");
-    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().comfortBg),"parchment");
-    assert.equal(await page.evaluate(()=>document.documentElement.getAttribute("data-fanframe-bg")),"parchment");
-    assert.equal(await page.evaluate(()=>document.documentElement.getAttribute("data-fanframe-prose-mode")),"light");
-    await page.locator('select[aria-label="舒适阅读背景色"]').selectOption("auto");
-    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().comfortBg),"auto");
-    assert.equal(await page.evaluate(()=>document.documentElement.getAttribute("data-fanframe-bg")),null);
-    assert.equal(await page.locator('select[aria-label="句阶与色彩预设"]').count(),0);
-    await page.locator('button[role="switch"][aria-label^="试用 xHighLight"]').click();
+    const section = page.locator('[data-section="正文阅读"]');
+    const shot = name => section.screenshot({path:join(shots,name+".png"),animations:"disabled"});
+    const click = name => section.getByRole("button",{name,exact:true}).click();
+    const trial = section.locator(".ff-sigil");
+    const sample = section.locator("article");
+    const ink = () => sample.evaluate(el=>getComputedStyle(el).getPropertyValue("--xhl-n"));
+    const help = section.locator("summary");
+    const group = section.locator(".ff-tools .ff-choices button");
+    const tracks = () => group.evaluateAll(bs=>bs.map(b=>[b.offsetLeft,b.offsetWidth]));
+    assert.equal(await section.locator(".ff-wordmark svg").count(),1);
+    assert.equal(await section.locator(".xhl-symbol[data-live]").count(),0);
+    assert.equal(await trial.getAttribute("aria-checked"),"true");
+    await sample.waitFor();
+    assert.equal(await sample.getAttribute("data-xhl-rhythm"),"adaptive");
+    assert.equal(await sample.getAttribute("data-xhl-levels"),"three");
+    assert.equal(await sample.getAttribute("data-xhl-scale"),null);
+    assert.equal(await section.getByLabel("色彩浓淡",{exact:true}).inputValue(),"1.35");
+    assert.equal(await section.getByLabel("重置色彩浓淡").count(),0);
+    await shot("00-factory");
+    await trial.click();
     await settle(page);
-    assert.equal(await page.locator('select[aria-label="句阶与色彩预设"]').inputValue(),"hierarchy");
-    assert.equal(await page.locator('select[aria-label="字体声部（全黑体打底）"]').inputValue(),"kaiti");
-    assert.deepEqual(await page.locator('select[aria-label="字体声部（全黑体打底）"] option').evaluateAll(opts=>opts.map(o=>o.value)),["kaiti","sans","auto"]);
-    assert.equal(await page.locator('select[aria-label="排版呼吸尺度"]').inputValue(),"balanced");
-    const chromaRange = page.locator('input[type="range"][aria-label="饱和度调整（chromaScale）"]');
-    const hueRange = page.locator('input[type="range"][aria-label="色相比例偏移（hueShift）"]');
-    const mirrorSwitch = page.locator('button[role="switch"][aria-label="色相冷暖镜像（hueMirror）"]');
-    assert.equal(await chromaRange.inputValue(),"1");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightTrial),false);
+    await shot("01-closed");
+    assert.equal(await section.locator(".ff-orbit,.ff-basics").count(),0);
+    assert.doesNotMatch(await section.textContent(),/正文分层|仅助手回复/);
+    assert.equal(await trial.innerText(),"关闭");
+    assert.equal(await sample.isVisible(),false);
+    await trial.press("Space");
+    await settle(page);
+    assert.equal(await trial.innerText(),"启用");
+    const swatch = name => section.getByRole("radio",{name,exact:true});
+    const background = () => sample.evaluate(el=>getComputedStyle(el).backgroundColor);
+    const papers = [["auto","跟随主题"],["paper","柔雾纸白"],["parchment","暖羊皮纸"],["sage","浅灰松绿"],
+      ["night","曜石夜墨"],["navy","深海蓝墨"],["oled","静谧纯黑"]];
+    const verifyPapers = async () => {
+      const host = await background();
+      await click("深色");
+      await swatch("柔雾纸白").hover();
+      await settle(page);
+      assert.equal(await background(),"rgb(243, 245, 248)");
+      assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().comfortBg),"auto");
+      await page.mouse.move(0,0);
+      assert.equal(await sample.getAttribute("data-xhl-theme"),"dark");
+      for (const [id,name] of [...papers.slice(1),papers[0]]) {
+        await swatch(name).click();
+        await page.mouse.move(0,0);
+        await settle(page);
+        assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().comfortBg),id);
+        assert.ok(await swatch(name).isChecked());
+        assert.equal(await section.getByRole("button",{name:"当前",exact:true}).getAttribute("aria-pressed"),"true");
+        assert.equal(await page.locator("html").getAttribute("data-fanframe-bg"),id==="auto"?null:id);
+        if (id === "auto") { assert.equal(await background(),host); continue; }
+        const render = await sample.evaluate(el=>{
+          const chat = document.createElement("div");
+          chat.dataset.testid = "agent-chat-scroll";
+          document.body.append(chat);
+          const result = [el,chat].map(n=>[getComputedStyle(n).backgroundColor,getComputedStyle(n).color]);
+          chat.remove();
+          return result;
+        });
+        assert.deepEqual(render[0],render[1],id);
+        assert.equal(await sample.getAttribute("data-xhl-theme"),await page.locator("html").getAttribute("data-fanframe-prose-mode"));
+      }
+    };
+    await verifyPapers();
+    await swatch("跟随主题").press("ArrowRight");
+    assert.ok(await swatch("柔雾纸白").isChecked());
+    await swatch("柔雾纸白").press("ArrowLeft");
+    assert.ok(await swatch("跟随主题").isChecked());
+    assert.equal(await page.locator('select[aria-label="阅读风格"]').inputValue(),"adaptive");
+    await sample.waitFor();
+    await settle(page);
+    assert.equal(await sample.getAttribute("data-xhl-theme"),"dark");
+    assert.ok(await page.evaluate(()=>[...CSS.highlights.get("xhl-number")].some(r=>document.querySelector(".ff-preview").contains(r.startContainer))));
+    assert.equal(await section.locator("dl").isVisible(),false);
+    const axes = await tracks();
+    assert.ok(Math.max(...axes.map(a=>a[1]))-Math.min(...axes.map(a=>a[1]))<=1);
+    await help.click();
+    assert.equal(await section.locator("dl").isVisible(),true);
+    assert.deepEqual(await tracks(),axes);
+    await shot("03-help");
+    await help.press("Enter");
+    assert.equal(await section.locator("dl").isVisible(),false);
+    await page.mouse.move(0,0);
+    await page.keyboard.press("Tab");
+    await shot("02-dark");
+    await sample.locator(":scope > p").first().click();
+    assert.equal(await sample.getAttribute("data-xhl-pinned"),"");
+    await sample.press("Escape");
+    assert.equal(await sample.getAttribute("data-xhl-pinned"),null);
+    await click("排版");
+    assert.equal(await page.locator('select[aria-label="字体"]').inputValue(),"kaiti");
+    assert.deepEqual(await page.locator('select[aria-label="字体"] option').evaluateAll(opts=>opts.map(o=>o.value)),["kaiti","sans","auto"]);
+    assert.equal(await page.locator('select[aria-label="行距"]').inputValue(),"auto");
+    for (const name of ["突出标题和引文","段落分隔线","突出段首提示","标出转折和条件","逐句聚光"]) {
+      const control = section.getByRole("switch",{name});
+      await control.click();
+      assert.equal(await control.getAttribute("aria-checked"),"false");
+      await control.press("Space");
+    }
+    await section.getByLabel("字体").selectOption("sans");
+    assert.equal(await sample.getAttribute("data-xhl-voice"),"sans");
+    await section.getByLabel("字体").selectOption("kaiti");
+    await click("配色");
+    const chromaRange = page.locator('input[type="range"][aria-label="色彩浓淡"]');
+    const hueRange = page.locator('input[type="range"][aria-label="整体色调"]');
+    const mirrorSwitch = page.locator('button[role="switch"][aria-label="互换冷暖"]');
+    assert.equal(await chromaRange.inputValue(),"1.35");
     assert.equal(await hueRange.inputValue(),"0");
     assert.equal(await mirrorSwitch.getAttribute("aria-checked"),"false");
+    const before = await ink();
+    await chromaRange.scrollIntoViewIfNeeded();
+    const box = await chromaRange.boundingBox();
+    await page.mouse.move(box.x+box.width*.9, box.y+box.height/2);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.2, box.y+box.height/2,{steps:6});
+    await page.mouse.up();
+    await settle(page);
+    assert.notEqual(await ink(),before);
     await chromaRange.fill("0.6");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightChromaScale),0.6);
     await hueRange.fill("0.5");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightHueShift),0.5);
+    await settle(page);
+    const changed = await ink();
+    assert.notEqual(changed,before);
     await mirrorSwitch.click();
+    await settle(page);
+    assert.notEqual(changed,await ink());
+    await click("浅色");
+    assert.equal(await sample.getAttribute("data-xhl-theme"),"light");
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().comfortBg),"auto");
+    await settle(page);
+    assert.ok(await sample.evaluate(el => {
+      const css = getComputedStyle(el);
+      return css.getPropertyValue("--xhl-ink").trim() === "#282117" &&
+        ["h3","a"].every(tag => Number(getComputedStyle(el.querySelector(tag)).color.match(/\d+/)[0]) < 150);
+    }), "The preview must not inherit dark-host ink on light paper");
+    await shot("04-tinted");
+    await click("深色");
+    assert.equal(await sample.getAttribute("data-xhl-theme"),"dark");
+    await click("当前");
+    await swatch("暖羊皮纸").click();
+    assert.equal(await sample.getAttribute("data-xhl-theme"),"light");
+    assert.equal(await sample.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(244, 239, 230)");
+    await swatch("跟随主题").click();
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightHueMirror),true);
-    await page.locator('button[aria-label="重置饱和度调整（chromaScale）"]').click();
-    await page.locator('button[aria-label="重置色相比例偏移（hueShift）"]').click();
+    await page.locator('button[aria-label="重置色彩浓淡"]').click();
+    await page.locator('button[aria-label="重置整体色调"]').click();
     await mirrorSwitch.click();
-    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightChromaScale),1);
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightChromaScale),1.35);
+    await settle(page);
+    assert.equal(await ink(),before);
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightHueShift),0);
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightHueMirror),false);
-    assert.equal(await page.locator('button[role="switch"][aria-label="数字染色晕散（等亮度 OKLCH）"]').getAttribute("aria-checked"),"true");
-    assert.equal(await page.locator('select[aria-label="数字晕散半径"]').inputValue(),"1.25");
-    assert.equal(await page.locator('select[aria-label="数字晕散强度"]').inputValue(),"1");
-    await page.locator('select[aria-label="数字晕散半径"]').selectOption("1.75");
+    for(const value of ["numbers","two-tone","adaptive-v2","hierarchy","adaptive"]){
+      await section.getByLabel("阅读风格").selectOption(value);
+      assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightPreset),value);
+    }
+    await click("数字");
+    assert.equal(await page.locator('button[role="switch"][aria-label="数字颜色向外延伸"]').getAttribute("aria-checked"),"true");
+    assert.equal(await page.locator('select[aria-label="向两侧延伸"]').inputValue(),"1.25");
+    assert.equal(await page.locator('select[aria-label="邻字颜色浓淡"]').inputValue(),"1");
+    await page.locator('select[aria-label="向两侧延伸"]').selectOption("1.75");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightNumberBleedRadius),1.75);
-    await page.locator('select[aria-label="数字晕散强度"]').selectOption("0.8");
+    await page.locator('select[aria-label="邻字颜色浓淡"]').selectOption("0.8");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightNumberBleedStrength),0.8);
-    await page.locator('button[role="switch"][aria-label="数字染色晕散（等亮度 OKLCH）"]').click();
+    await shot("05-numbers");
+    await page.locator('button[role="switch"][aria-label="数字颜色向外延伸"]').click();
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightNumberBleed),false);
-    assert.equal(await page.locator('select[aria-label="数字晕散半径"]').isDisabled(),true);
-    assert.equal(await page.locator('select[aria-label="数字晕散强度"]').isDisabled(),true);
-    await page.locator('button[role="switch"][aria-label="数字染色晕散（等亮度 OKLCH）"]').click();
-    await page.locator('select[aria-label="数字晕散半径"]').selectOption("1.25");
-    await page.locator('select[aria-label="数字晕散强度"]').selectOption("1");
+    assert.equal(await page.locator('select[aria-label="向两侧延伸"]').isDisabled(),true);
+    assert.equal(await page.locator('select[aria-label="邻字颜色浓淡"]').isDisabled(),true);
+    await page.locator('button[role="switch"][aria-label="数字颜色向外延伸"]').click();
+    await page.locator('select[aria-label="向两侧延伸"]').selectOption("1.25");
+    await page.locator('select[aria-label="邻字颜色浓淡"]').selectOption("1");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightNumberBleed),true);
-    assert.equal(await page.locator('button[role="switch"][aria-label="段间对齐渐隐细线"]').getAttribute("aria-checked"),"true");
-    await page.locator('button[role="switch"][aria-label="段间对齐渐隐细线"]').click();
+    await page.evaluate(()=>showSettings(true));
+    await click("排版");
+    await settle(page);
+    await verifyPapers();
+    await swatch("深海蓝墨").click();
+    await page.mouse.move(0,0);
+    await shot("06-light");
+    await swatch("跟随主题").click();
+    assert.equal(await page.locator('button[role="switch"][aria-label="段落分隔线"]').getAttribute("aria-checked"),"true");
+    await page.locator('button[role="switch"][aria-label="段落分隔线"]').click();
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightDividers),false);
-    await page.locator('button[role="switch"][aria-label="段间对齐渐隐细线"]').click();
+    await page.locator('button[role="switch"][aria-label="段落分隔线"]').click();
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightDividers),true);
-    await page.locator('select[aria-label="排版呼吸尺度"]').selectOption("compact");
+    await page.locator('select[aria-label="行距"]').selectOption("compact");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightScale),"compact");
-    await page.locator('select[aria-label="排版呼吸尺度"]').selectOption("balanced");
+    await page.locator('select[aria-label="行距"]').selectOption("balanced");
     assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightScale),"balanced");
+    await section.getByLabel("行距").selectOption("auto");
     for (const width of [760, 920, 1280]) {
       await page.setViewportSize({width,height:1080});
       await settle(page);
@@ -863,9 +1002,89 @@ async function captureSettings(browser,settingsCode) {
       return true;
     });
     assert.equal(noOutlines,true);
-    const section = page.locator('[data-section="正文阅读与排版层级 · Prose & xHighLight"]');
-    await section.screenshot({path:join(shots,"dark-settings-tuning.png"),animations:"disabled"});
-    console.log("dark-settings-tuning.png captured & verified");
+    await click("配色");
+    for(const width of [390,532,536,702,708,1280]) {
+      await page.setViewportSize({width,height:1100});
+      await settle(page);
+      assert.ok(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Panel overflow "+width);
+      if(width===390) await shot("07-narrow");
+    }
+    await page.evaluate(()=>showSettings(false));
+    await page.setViewportSize({width:390,height:1160});
+    await swatch("柔雾纸白").click();
+    await page.mouse.move(0,0);
+    await settle(page);
+    await shot("09-paper-narrow");
+    await page.setViewportSize({width:920,height:1080});
+    await shot("10-paper");
+    await section.getByLabel("阅读风格").click();
+    await page.waitForTimeout(200);
+    await page.screenshot({path:join(shots,"11-picker.png"),animations:"disabled"});
+    await page.keyboard.press("Escape");
+    await swatch("跟随主题").click();
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await section.evaluate(el => {
+      window.readerTransitions = [];
+      el.addEventListener("transitionrun",e=>window.readerTransitions.push(e.propertyName));
+      el.addEventListener("animationstart",e=>window.readerTransitions.push(e.animationName));
+    });
+    await trial.click();
+    await page.waitForTimeout(60);
+    await trial.click();
+    await page.waitForTimeout(260);
+    assert.equal(await sample.isVisible(),true);
+    await click("数字");
+    await help.click();
+    await page.waitForTimeout(250);
+    await help.click();
+    await click("配色");
+    await swatch("柔雾纸白").hover();
+    await page.waitForTimeout(210);
+    assert.equal(await background(),"rgb(243, 245, 248)");
+    await chromaRange.hover();
+    await page.waitForTimeout(220);
+    const motion = await page.evaluate(()=>[...new Set(readerTransitions)]);
+    console.log("Reading panel motion",motion);
+    for(const prop of ["transform","background-color","grid-template-rows","ff-reveal"]) assert.ok(motion.includes(prop),prop);
+    await trial.click();
+    await page.waitForTimeout(260);
+    assert.equal(await sample.count(),0);
+    await trial.click();
+    await page.waitForTimeout(260);
+    assert.equal(await sample.getAttribute("data-xhl-theme"),"dark");
+    await section.locator(".ff-wordmark").hover();
+    await page.waitForSelector(".xhl-symbol[data-live]");
+    await page.waitForTimeout(420);
+    assert.ok(await section.locator(".xhl-prism").evaluate(el=>+getComputedStyle(el).opacity>.5));
+    assert.ok(await section.locator(".ff-wordmark canvas").evaluate(canvas =>
+      canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data.some(n=>n>0)));
+    await section.screenshot({path:join(shots,"08-prism.png")});
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await settle(page);
+    assert.equal(await section.locator(".xhl-symbol[data-live]").count(),0);
+    await section.getByLabel("阅读风格").selectOption("hierarchy");
+    await chromaRange.fill("1");
+    await trial.press("Space");
+    await settle(page);
+    assert.equal(await sample.isVisible(),false);
+    assert.equal(await sample.count(),0);
+    await page.evaluate(() => {
+      FFS.updateFanframePrefs({proseLayering:false});
+      window.__releaseWeb();
+      window.__releaseWeb = FFS.installFanframeWeb();
+      showSettings(false,"reopened");
+    });
+    await settle(page);
+    assert.equal(await trial.getAttribute("aria-checked"),"false");
+    await trial.click();
+    assert.equal(await sample.isVisible(),true);
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().proseLayering),false);
+    assert.equal(await chromaRange.inputValue(),"1");
+    assert.equal(await section.getByLabel("阅读风格").inputValue(),"hierarchy");
+    await trial.click();
+    assert.equal(await page.evaluate(()=>FFS.readFanframePrefs().xhighlightTrial),false);
+    assert.deepEqual(errors,[]);
+    console.log("Verified logo, keyboard, help, live preview, colors, controls, storage, responsive layout");
     await page.evaluate(()=>window.__releaseWeb());
   } finally {
     await page.close();
@@ -883,12 +1102,12 @@ async function captureComfortBackgrounds(browser, afterBundle) {
   ];
   const sample = [
     "## 夜班阅读底色与三阶循环分段亮度",
-    "核心原则：第一大段保持首档清亮主墨，让视线落点一眼锁定章节主干与《沿线小站志》第 12 章。紧接着第二句群自动退入中档温润墨色（跨度约两倍对比阶差），连续扫读长文不再刺眼。第三句群继续沉入柔和次级墨色，读完三拍后下一句自然回弹至首档主墨，整段呼吸层次一眼可辨且干净不脏。",
+    "暮色沉入机房走廊尽头，慢慢带走白天最后的喧嚣。桌上的巡检记录按月份整齐排在值班台灯下，纸页边角已经随着梅雨季的潮气微微卷起。翻到《沿线小站志》第 12 章时，窗外的路灯亮了起来。",
     "第二自然段承接上文循环相位回到首档清亮主墨，相邻大块段落之间既有左起轴渐隐细线分隔，也有清晰的明暗交替节拍。",
     "第三自然段退入第二档温润中墨，在收束前核对 `12 ms` 采样窗口与[巡检清单](https://example.org/check)并保持清晰可读。",
     "第四自然段沉入第三档柔和次级墨色，读完自动衔接下一轮首档主墨，长篇多段回复不再连成灰白一片。",
     "> 值班附记：引文块保持 2px 左线与楷体点缀，深浅宿主主题下均可直接切换六套护眼底色。",
-    "~~~ts\nconst comfort = { preset: \"eye-care\", tiers: [100, 70, 50] };\n~~~",
+    "~~~ts\nconst comfort = { preset: \"eye-care\", levels: 3 };\n~~~",
   ].join("\n\n");
 
   const panels = [];
@@ -960,7 +1179,7 @@ async function captureComfortBackgrounds(browser, afterBundle) {
       assert.equal(audit.bgMatch, true, `Background mismatch for ${item.id}: ${JSON.stringify(audit)}`);
       assert.equal(audit.hasMid && audit.hasSoft, true, `Missing cycle tiers on ${item.id}: ${JSON.stringify(audit)}`);
       assert.ok(
-        audit.c1 > audit.c2 * 1.55 && audit.c2 > audit.c3 * 1.45 && audit.c3 >= 3.1,
+        audit.c1 > audit.c2 * 1.15 && audit.c2 > audit.c3 * 1.15 && audit.c3 >= 4.5,
         `Insufficient 3-tier contrast separation on ${item.id}: ${JSON.stringify(audit)}`,
       );
 
@@ -1375,7 +1594,7 @@ const paletteSampleMd = [
 
 async function capturePaletteTransforms(browser, afterBundle) {
   const modes = [
-    { id: "default", title: "默认 · 方案 E（数字绿 / 代码蓝 / 标题紫青 / 括注金黄）", meta: "chromaScale 1.00× · hueShift 0%", prefs: { xhighlightChromaScale: 1, xhighlightHueShift: 0, xhighlightHueMirror: false } },
+    { id: "default", title: "原始配色 · 方案 E（数字绿 / 代码蓝 / 标题紫青 / 括注金黄）", meta: "chromaScale 1.00× · hueShift 0%", prefs: { xhighlightChromaScale: 1, xhighlightHueShift: 0, xhighlightHueMirror: false } },
     { id: "swap", title: "冷暖互换 · hueShift 50%（+180°）", meta: "chromaScale 1.00× · hueShift 0.50 · 0 次重扫", prefs: { xhighlightChromaScale: 1, xhighlightHueShift: 0.5, xhighlightHueMirror: false } },
     { id: "muted", title: "低饱和素雅 · chromaScale 0.45×", meta: "chromaScale 0.45× · hueShift 0% · 锁 L 降彩度", prefs: { xhighlightChromaScale: 0.45, xhighlightHueShift: 0, xhighlightHueMirror: false } },
     { id: "vivid-mirror", title: "高饱和 + 冷暖镜像 · 1.40× / hueMirror", meta: "chromaScale 1.40× · 152° 镜像 · 0 次重扫", prefs: { xhighlightChromaScale: 1.4, xhighlightHueShift: 0, xhighlightHueMirror: true } },
@@ -1514,7 +1733,102 @@ async function capturePaletteTransforms(browser, afterBundle) {
   }
 }
 
+async function captureInk(browser, bundle) {
+  const sample = [
+    "## 夜班巡检记录",
+    "暮色沉入机房走廊尽头，慢慢带走白天最后的喧嚣。桌上的巡检记录按月份整齐排在值班台灯下，纸页边角已经随着梅雨季的潮气微微卷起。",
+    "交班前请核对[夜班巡检记录](https://example.org/night)，并参阅 [Reading Guide](https://example.org/guide)。",
+    "### 检索与回看",
+    "在终端运行 `git log --oneline`，再按快捷键查找最近一次修改。每条记录都附有提交时间和作者，方便下一班同事接着查阅。",
+    "第一轮检查用了 12 分钟，温度稳定在 24 °C。第二轮结束后，把结果写进 `report.md`，再合上桌上的值班手册。",
+    "~~~ts\nconst report = { shift: 'night', minutes: 12 };\n~~~",
+  ].join("\n\n");
+  for (const [theme, comfortBg, ink] of [
+    ["dark", "auto", "rgb(214, 204, 188)"], ["light", "auto", "rgb(40, 33, 23)"],
+    ["light", "paper", "rgb(47, 39, 30)"],
+  ]) {
+    const { page, errors } = await open(browser, bundle, theme, false);
+    try {
+      await page.evaluate(({ comfortBg, sample }) => {
+        FF.updateFanframePrefs({ comfortBg });
+        renderMessage(sample);
+        // Paseo renders Markdown code and links. Supply the HTML keyboard element separately.
+        const walker = document.createTreeWalker(reply, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          const pos = node.data.indexOf("快捷键");
+          if (pos < 0) continue;
+          const tail = node.splitText(pos);
+          tail.deleteData(0, 3);
+          const key = document.createElement("kbd");
+          key.textContent = "Ctrl + F";
+          tail.before(key);
+          break;
+        }
+      }, { comfortBg, sample });
+      await settle(page);
+      const link = page.locator("p a:any-link").first();
+      const audit = await page.evaluate(() => {
+        const p = reply.querySelector(".enrm-text > p");
+        const code = reply.querySelector("p code");
+        const key = reply.querySelector("kbd");
+        const a = getComputedStyle(reply.querySelector("p a:any-link"));
+        const align = el => parseFloat(getComputedStyle(el).verticalAlign) / parseFloat(getComputedStyle(el).fontSize);
+        const color = name => getComputedStyle(p, "::highlight(" + name + ")").color;
+        const tiers = ["xhl-bright", "xhl-step", "xhl-dim"].map(color);
+        const cycle = ["paseo-fanframe-cycle-mid", "paseo-fanframe-cycle-soft"];
+        return { tiers, cycle: cycle.map(color), ranges: cycle.map(n => CSS.highlights.get(n)?.size),
+          base: getComputedStyle(p).color, levels: chat.dataset.xhlLevels,
+          code: align(code), key: align(key), line: a.textDecorationColor, stroke: a.textDecorationThickness,
+          offset: parseFloat(a.textUnderlineOffset) / parseFloat(a.fontSize),
+          fenced: getComputedStyle(reply.querySelector('[data-paseo-markdown-tag="pre"] [data-paseo-markdown-tag="code"]')).verticalAlign };
+      });
+      console.log(theme, comfortBg, JSON.stringify(audit));
+      assert.equal(audit.levels, "three");
+      assert.equal(audit.base, ink);
+      assert.equal(audit.tiers[0], ink);
+      assert.deepEqual(audit.cycle, audit.tiers.slice(1));
+      if (comfortBg === "paper") assert.ok(audit.cycle.every(c => c.endsWith(" 74)")));
+      assert.ok(audit.ranges.every(n => n > 0));
+      const lightness = audit.cycle.map(c => parseFloat(c.match(/^oklch\(([\d.]+)/)[1]));
+      const step = theme === "dark" ? -.065 : .09;
+      assert.ok(Math.abs(lightness[1] - lightness[0] - step) < .001);
+      assert.ok(Math.abs(audit.code - .18) < .001 && Math.abs(audit.key - .11) < .001);
+      assert.equal(audit.fenced, "baseline");
+      assert.match(audit.line, /\/ 0\.76\)$/);
+      assert.equal(audit.stroke, "1px");
+      assert.ok(Math.abs(audit.offset - .22) < .001);
+      await page.locator("#chat").screenshot({ path: join(shots, theme + "-" + comfortBg + ".png"), animations: "disabled" });
+      const opaque = () => link.evaluate(el => getComputedStyle(el).textDecorationColor === getComputedStyle(el).color);
+      await link.hover();
+      assert.ok(await opaque());
+      await page.mouse.move(0, 0);
+      await link.focus();
+      assert.ok(await opaque());
+      await page.evaluate(() => { disposeMessage(); uninstall(); });
+      assert.deepEqual(errors, []);
+    } finally { await page.close(); }
+  }
+}
+
 async function run() {
+  if (process.argv.includes("--settings")) {
+    const code = await settingsPlugin();
+    stop();
+    const browser = await launch();
+    try { await captureSettings(browser,code); } finally { await browser.close(); }
+    return;
+  }
+  if (process.argv.includes("--ink")) {
+    const bundle = await plugin(false);
+    stop();
+    const browser = await launch();
+    try {
+      await captureInk(browser, bundle);
+      await captureComfortBackgrounds(browser, bundle);
+    } finally { await browser.close(); }
+    return;
+  }
   const [beforeBundle,prevBundle,afterBundle,settingsCode] = await Promise.all([plugin("classic"),plugin("prev"),plugin(false),settingsPlugin()]);
   const bundles = [beforeBundle,afterBundle];
   stop();

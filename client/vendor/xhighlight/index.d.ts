@@ -98,7 +98,7 @@ export function mount(root:HTMLElement,options?:MountOptions): Controller;
 export function available(doc?:Document): boolean;
 export const presets: Readonly<Record<Preset,Readonly<Rules>>>;
 export const comfortPresets: Readonly<Record<ComfortPreset,Readonly<Comfort>>>;
-export function resolveOptions(options?:Options): Rules & {comfort:Comfort; numberBleed:NumberBleed; hueShift:number; hueMirror:boolean; chromaScale:number; preset:Preset; scale:Scale; voice:Voice};
+export function resolveOptions(options?:Options): Rules & {anchors:boolean; comfort:Comfort; numberBleed:NumberBleed; hueShift:number; hueMirror:boolean; chromaScale:number; preset:Preset; scale:Scale; voice:Voice};
 export function transformPalette(theme?:"dark"|"light",options?:PaletteTransformOptions): Record<string,string>;
 export function cuts(text:string,continued?:boolean): number[];
 export function sentences(text:string): [start:number,end:number][];

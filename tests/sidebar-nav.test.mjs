@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build, stop } from "esbuild";
 import { chromium } from "playwright-core";
-import { fixture, menu, topbar } from "./sidebar-fixture.mjs";
+import { fixture, menu, menu0215, phonePlugins0215, topbar } from "./sidebar-fixture.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.FANFRAME_REVIEW_SHOTS === "1" && join(root, "docs/review-shots/topbar-021-fix");
@@ -176,6 +176,173 @@ test("0.20 labeled rows share a 28px grid row, keep custom widgets intact and re
   await assertClean(page);
 });
 
+test("0.21.5 PressRow header rows keep the 28px three-column grid beside the absolute press layer", async t => {
+  const page = await open(t, topbar + menu0215());
+  await page.evaluate(() => {
+    window.clicks = [];
+    for (const el of document.querySelectorAll(".hrow-press")) {
+      el.addEventListener("click", () => window.clicks.push(el.dataset.testid));
+    }
+    window.remove = FF.installFanframeWeb();
+  });
+  assert.equal(await page.locator(grid).count(), 1);
+  assert.equal(await page.locator('.hgroup' + grid).count(), 1);
+  assert.equal(await page.locator('.srow[data-ff-sidebar-nav-cell="true"]').count(), 2);
+  assert.equal(await page.locator('.hrow[data-ff-sidebar-nav-pad="true"]').count(), 2);
+  assert.equal(await page.locator('[data-ff-sidebar-nav-content="true"]').count(), 2);
+  assert.equal(await page.locator('[data-ff-sidebar-nav-btn="true"]').count(), 0);
+  const geo = await page.evaluate(() => {
+    const cells = Array.from(document.querySelectorAll('[data-ff-sidebar-nav-cell="true"]')).map(el => {
+      const r = el.getBoundingClientRect();
+      const row = el.querySelector('[data-ff-sidebar-nav-row="true"]');
+      const pad = el.querySelector('[data-ff-sidebar-nav-pad="true"]');
+      const label = el.querySelector('[data-ff-sidebar-nav-label="true"]');
+      const press = el.querySelector('[data-ff-sidebar-nav-press="true"]');
+      const badge = el.querySelector(".hrow-badge");
+      const cs = getComputedStyle(press);
+      return { x: r.x, y: r.y, w: r.width, h: r.height, rowH: row.getBoundingClientRect().height,
+        padLeft: getComputedStyle(pad).paddingLeft, padRight: getComputedStyle(pad).paddingRight,
+        label: label.textContent, title: press.getAttribute("title"), role: press.getAttribute("role"),
+        pos: cs.position, display: cs.display, dir: getComputedStyle(label.parentElement).flexDirection,
+        ellipsis: getComputedStyle(label).textOverflow, labelW: label.getBoundingClientRect().width,
+        badgeRight: badge ? badge.getBoundingClientRect().right : null };
+    });
+    const group = document.querySelector('[data-ff-sidebar-nav-grid="true"]').getBoundingClientRect();
+    return { cells, group: { x: group.x, w: group.width } };
+  });
+  assert.deepEqual(geo.cells.map(c => c.label), ["月相仪", "观星台"]);
+  assert.equal(geo.cells[0].y, geo.cells[1].y);
+  assert.ok(geo.cells[0].x < geo.cells[1].x);
+  const expected = (geo.group.w - 16 - 8) / 3;
+  for (const [i, cell] of geo.cells.entries()) {
+    assert.ok(Math.abs(cell.x - (geo.group.x + 8 + i * (expected + 4))) < 1.5, `cell ${i} x=${cell.x}`);
+    assert.ok(Math.abs(cell.w - expected) < 1.5, `cell ${i} w=${cell.w} vs ${expected}`);
+    assert.equal(cell.h, 28);
+    assert.equal(cell.rowH, 28);
+    assert.equal(cell.padLeft, "0px");
+    assert.equal(cell.padRight, "0px");
+    assert.equal(cell.title, cell.label);
+    assert.equal(cell.role, "button");
+    assert.equal(cell.pos, "absolute");
+    assert.equal(cell.dir, "row");
+    assert.equal(cell.ellipsis, "ellipsis");
+    assert.ok(cell.labelW > 20 && cell.labelW < cell.w);
+    if (cell.badgeRight !== null) assert.ok(cell.badgeRight <= cell.x + cell.w + 0.5);
+  }
+  // Clicking over the pass-through content hits the underlying absolute press layer.
+  await page.mouse.click(geo.cells[0].x + geo.cells[0].w / 2, geo.cells[0].y + 14);
+  await page.mouse.click(geo.cells[1].x + geo.cells[1].w / 2, geo.cells[1].y + 14);
+  assert.deepEqual(await page.evaluate(() => window.clicks), [
+    "plugin-sidebar-paseo-moonphase-moonphase",
+    "plugin-sidebar-paseo-watch-watchtower",
+  ]);
+  await capture(page, "v0215-grid");
+  // Long labels ellipsize inside their column instead of widening the grid.
+  await page.evaluate(() => {
+    document.querySelector(".hrow-label").textContent = "一个特别长的插件侧栏入口名称";
+  });
+  await page.waitForFunction(() => {
+    const label = document.querySelector('[data-ff-sidebar-nav-label="true"]');
+    return label.scrollWidth > label.clientWidth + 1;
+  });
+  await page.evaluate(() => window.remove());
+  await assertClean(page);
+  assert.equal(await page.locator("[title]").count(), 0);
+});
+
+test("0.21.5 direct SidebarHeaderRow items without a SidebarRow wrapper also form the three-column grid", async t => {
+  const page = await open(t, menu0215(undefined, { wrapped: false }));
+  await page.evaluate(() => { window.remove = FF.installFanframeWeb(); });
+  assert.equal(await page.locator('.hgroup' + grid).count(), 1);
+  assert.equal(await page.locator('.hrow[data-ff-sidebar-nav-cell="true"]').count(), 2);
+  assert.equal(await page.locator('[data-ff-sidebar-nav-pad="true"]').count(), 0);
+  await page.evaluate(() => window.remove());
+  await assertClean(page);
+});
+
+test("a single 0.21.5 header row keeps the host row layout instead of a grid", async t => {
+  const page = await open(t, menu0215([["plugin-sidebar-paseo-moonphase-moonphase", "月相仪", ""]]));
+  await page.evaluate(() => { window.remove = FF.installFanframeWeb(); });
+  assert.equal(await page.locator(grid).count(), 0);
+  assert.equal(await page.locator("[data-ff-sidebar-nav-cell]").count(), 0);
+  await page.evaluate(() => window.remove());
+  await assertClean(page);
+});
+
+test("0.21.5 compact/mobile PhonePluginsGroup (sidebar-plugins) forms a 36px three-column grid and survives collapse/expand", async t => {
+  const page = await open(t, phonePlugins0215());
+  await page.evaluate(() => {
+    window.clicks = [];
+    for (const el of document.querySelectorAll('[data-testid="sidebar-plugins"] .hrow-press')) {
+      el.addEventListener("click", () => window.clicks.push(el.dataset.testid));
+    }
+    window.remove = FF.installFanframeWeb();
+  });
+  assert.equal(await page.locator('[data-testid="sidebar-nav-scroll"]').count(), 0);
+  assert.equal(await page.locator('[data-testid="sidebar-plugins"]' + grid).count(), 1);
+  assert.equal(await page.locator('.srow[data-ff-sidebar-nav-cell="true"]').count(), 2);
+  assert.equal(await page.locator('.hrow-inline[data-ff-sidebar-nav-pad="true"]').count(), 2);
+  assert.equal(await page.locator('[data-testid="sidebar-plugins-header"][data-ff-sidebar-nav-press]').count(), 0);
+  const geo = await page.evaluate(() => {
+    const g = document.querySelector('[data-testid="sidebar-plugins"]');
+    const gr = g.getBoundingClientRect();
+    const gcs = getComputedStyle(g);
+    const cells = Array.from(g.querySelectorAll('[data-ff-sidebar-nav-cell="true"]')).map(el => {
+      const r = el.getBoundingClientRect();
+      const row = el.querySelector('[data-ff-sidebar-nav-row="true"]');
+      const label = el.querySelector('[data-ff-sidebar-nav-label="true"]');
+      const press = el.querySelector('[data-ff-sidebar-nav-press="true"]');
+      const badge = el.querySelector(".hrow-badge");
+      return { x: r.x, y: r.y, w: r.width, h: r.height, rowH: row.getBoundingClientRect().height,
+        label: label.textContent, title: press.getAttribute("title"), pos: getComputedStyle(press).position,
+        badgeRight: badge ? badge.getBoundingClientRect().right : null };
+    });
+    return { group: { x: gr.x, w: gr.width, padL: gcs.paddingLeft, padR: gcs.paddingRight }, cells };
+  });
+  assert.equal(geo.group.padL, "0px");
+  assert.equal(geo.group.padR, "0px");
+  assert.deepEqual(geo.cells.map(c => c.label), ["月相仪", "观星台"]);
+  assert.equal(geo.cells[0].y, geo.cells[1].y);
+  assert.ok(geo.cells[0].x < geo.cells[1].x);
+  const expected = (geo.group.w - 8) / 3;
+  for (const [i, cell] of geo.cells.entries()) {
+    assert.ok(Math.abs(cell.x - (geo.group.x + i * (expected + 4))) < 1.5, `mobile cell ${i} x=${cell.x}`);
+    assert.ok(Math.abs(cell.w - expected) < 1.5, `mobile cell ${i} w=${cell.w} vs ${expected}`);
+    assert.equal(cell.h, 36);
+    assert.equal(cell.rowH, 36);
+    assert.equal(cell.pos, "absolute");
+    assert.equal(cell.title, cell.label);
+    if (cell.badgeRight !== null) assert.ok(cell.badgeRight <= cell.x + cell.w + 0.5);
+  }
+  await page.mouse.click(geo.cells[0].x + geo.cells[0].w / 2, geo.cells[0].y + 18);
+  await page.mouse.click(geo.cells[1].x + geo.cells[1].w / 2, geo.cells[1].y + 18);
+  assert.deepEqual(await page.evaluate(() => window.clicks), [
+    "plugin-sidebar-paseo-moonphase-moonphase",
+    "plugin-sidebar-paseo-watch-watchtower",
+  ]);
+  // Collapsing "插件" removes sidebar-plugins and cleans up; re-expanding restores the grid.
+  await page.evaluate(() => {
+    window.savedBody = document.querySelector(".pbody");
+    window.savedBody.remove();
+  });
+  assert.equal(await page.locator(grid).count(), 0);
+  assert.equal(await page.evaluate(() => window.savedBody.innerHTML.includes("data-ff-sidebar-nav-")), false);
+  await page.evaluate(() => document.querySelector(".pgroup").append(window.savedBody));
+  assert.equal(await page.locator('[data-testid="sidebar-plugins"]' + grid).count(), 1);
+  assert.equal(await page.locator('.srow[data-ff-sidebar-nav-cell="true"]').count(), 2);
+  await page.evaluate(() => window.remove());
+  await assertClean(page);
+});
+
+test("a single mobile sidebar-plugins item keeps the host row layout", async t => {
+  const page = await open(t, phonePlugins0215([["plugin-sidebar-paseo-moonphase-moonphase", "月相仪", ""]]));
+  await page.evaluate(() => { window.remove = FF.installFanframeWeb(); });
+  assert.equal(await page.locator(grid).count(), 0);
+  assert.equal(await page.evaluate(() => document.body.innerHTML.includes("data-ff-sidebar-nav-")), false);
+  await page.evaluate(() => window.remove());
+  await assertClean(page);
+});
+
 test("a mobile close row, plugin menu and independent topbar never share a grid", async t => {
   const page = await open(t, topbar + menu({ mobile: true }) + menu({ plugins: true }));
   await page.evaluate(() => { window.remove = FF.installFanframeWeb(); });
@@ -282,13 +449,11 @@ test("an offline lookup retries on reconnect and duplicate installations release
   await assertClean(page);
 });
 
-test("xHighLight is opt-in, applies v2.4 tuning switches and releases its chat controller on disable", async t => {
+test("xHighLight starts with adaptive reading, applies tuning switches and releases its chat controller on disable", async t => {
   const page = await open(t, topbar + '<div data-testid="agent-chat-scroll"><div data-testid="assistant-message">' +
     '<div class="enrm-text"><h2>章节导引</h2><p style="font-size:17px">核心原则：夜车在《明日》开出前停靠了 20 分钟；乘客仍在核对时刻表，等待发车铃响。首先，站台尽头的钟慢了 3 分钟。</p></div></div></div>');
   await page.evaluate(() => { window.release = FF.installFanframeWeb(); });
-  assert.equal(await page.locator("[data-xhl-theme]").count(), 0);
-  await page.evaluate(() => FF.updateFanframePrefs({ xhighlightTrial: true }));
-  await page.waitForSelector('[data-xhl-theme][data-xhl-voice="kaiti"][data-xhl-scale="balanced"][data-xhl-hierarchy][data-xhl-dividers][data-xhl-lamp] [data-xhl-block]');
+  await page.waitForSelector('[data-xhl-theme][data-xhl-voice="kaiti"]:not([data-xhl-scale])[data-xhl-rhythm="adaptive"][data-xhl-levels="three"][data-xhl-hierarchy][data-xhl-dividers][data-xhl-lamp] [data-xhl-block]');
   assert.equal(await page.evaluate(() => {
     const scroll = document.querySelector('[data-testid="agent-chat-scroll"]');
     scroll.focus();
@@ -309,7 +474,8 @@ test("xHighLight is opt-in, applies v2.4 tuning switches and releases its chat c
   assert.equal(await page.evaluate(() => !CSS.highlights.get("xhl-anchor")?.size), true);
   assert.equal(await page.evaluate(() => document.querySelector('[data-testid="agent-chat-scroll"]').hasAttribute("tabindex")), false);
   await page.evaluate(() => FF.updateFanframePrefs({ proseLayering: false }));
-  assert.equal(await page.locator("[data-xhl-theme],[data-xhl-styles],[data-xhl-block]").count(), 0);
+  await page.waitForSelector("[data-xhl-theme] [data-xhl-block]");
+  assert.equal(await page.evaluate(() => FF.readFanframePrefs().proseLayering), false);
   await page.evaluate(() => FF.updateFanframePrefs({ proseLayering: true }));
   await page.waitForSelector("[data-xhl-theme] [data-xhl-block]");
   await page.evaluate(() => FF.updateFanframePrefs({ xhighlightTrial: false }));
@@ -344,7 +510,7 @@ test("upgrade ignores unreachable reference counts and late host lookups cannot 
   const page = await open(t, menu(), "/h/A");
   await page.evaluate(() => {
     window.oldCleanups = 0;
-    window.__paseoFanframeWeb = { version: 9, refCount: 7, openFileInvokers: new Map(),
+    window.__paseoFanframeWeb = { version: 21, refCount: 7, openFileInvokers: new Map(),
       teardown() { window.oldCleanups++; } };
     window.release = FF.installFanframeWeb({ invoke: async () => ({ ok: true }),
       loadServerId: () => new Promise(resolve => { window.resolveId = resolve; }) });

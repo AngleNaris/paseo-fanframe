@@ -48,32 +48,57 @@ async function loadWebHelpers() {
 
 const web = await loadWebHelpers();
 
-test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning and sanitizes invalid prefs", () => {
+test("reading existing profiles preserves explicit choices, including the old defaults and zero", () => {
+  const prevWindow = globalThis.window;
+  try {
+    for (const xhighlightChromaScale of [1, 0, 0.75]) {
+      const saved = {
+        comfortBg: "night", proseLayering: false, xhighlightTrial: false,
+        xhighlightPreset: "hierarchy", xhighlightVoice: "sans", xhighlightScale: "balanced",
+        xhighlightChromaScale, xhighlightHueShift: 0.25, xhighlightHueMirror: true,
+        xhighlightAnchors: false, xhighlightNumberBleed: false,
+        xhighlightNumberBleedRadius: 1.75, xhighlightNumberBleedStrength: 0,
+        xhighlightBlockHierarchy: false, xhighlightDividers: false,
+        xhighlightCues: false, xhighlightLamp: false,
+      };
+      let writes = 0;
+      globalThis.window = {localStorage: {getItem: () => JSON.stringify(saved), setItem: () => writes++}};
+      const prefs = web.readFanframePrefs();
+      for (const [key, value] of Object.entries(saved)) assert.equal(prefs[key], value, key);
+      assert.equal(writes, 0);
+    }
+  } finally {
+    globalThis.window = prevWindow;
+  }
+});
+
+test("xHighLight starts with the factory reading profile and sanitizes invalid prefs", () => {
   const prevWindow = globalThis.window;
   try {
     for (const [raw, expected, enabled] of [
-      [null, false, true],
-      ['{"proseLayering":false}', false, false],
-      ['{"xhighlightTrial":"true"}', false, true],
+      [null, true, true],
+      ['{"proseLayering":false}', true, false],
+      ['{"xhighlightTrial":"false"}', true, true],
+      ['{"xhighlightTrial":false}', false, true],
       ['{"xhighlightTrial":true,"proseLayering":false}', true, false],
-      ["invalid JSON", false, true],
+      ["invalid JSON", true, true],
     ]) {
       globalThis.window = {localStorage: {getItem: () => raw}};
       const prefs = web.readFanframePrefs();
       assert.equal(prefs.xhighlightTrial, expected);
       assert.equal(prefs.proseLayering, enabled);
       assert.equal(prefs.comfortBg, "auto");
-      assert.equal(prefs.xhighlightPreset, "hierarchy");
+      assert.equal(prefs.xhighlightPreset, "adaptive");
       assert.equal(prefs.xhighlightAnchors, true);
       assert.equal(prefs.xhighlightNumberBleed, true);
       assert.equal(prefs.xhighlightNumberBleedRadius, 1.25);
       assert.equal(prefs.xhighlightNumberBleedStrength, 1);
-      assert.equal(prefs.xhighlightChromaScale, 1);
+      assert.equal(prefs.xhighlightChromaScale, 1.35);
       assert.equal(prefs.xhighlightHueShift, 0);
       assert.equal(prefs.xhighlightHueMirror, false);
       assert.equal(prefs.xhighlightBlockHierarchy, true);
       assert.equal(prefs.xhighlightDividers, true);
-      assert.equal(prefs.xhighlightScale, "balanced");
+      assert.equal(prefs.xhighlightScale, "auto");
       assert.equal(prefs.xhighlightVoice, "kaiti");
       assert.equal(prefs.xhighlightCues, true);
       assert.equal(prefs.xhighlightLamp, true);
@@ -105,8 +130,8 @@ test("xHighLight requires explicit opt-in, defaults to v2.4 sweet-spot tuning an
     const sanitized = web.readFanframePrefs();
     assert.equal(sanitized.comfortBg, "auto");
     assert.equal(sanitized.xhighlightTrial, true);
-    assert.equal(sanitized.xhighlightPreset, "hierarchy");
-    assert.equal(sanitized.xhighlightScale, "balanced");
+    assert.equal(sanitized.xhighlightPreset, "adaptive");
+    assert.equal(sanitized.xhighlightScale, "auto");
     assert.equal(sanitized.xhighlightVoice, "kaiti");
     assert.equal(sanitized.xhighlightAnchors, true);
     assert.equal(sanitized.xhighlightNumberBleed, false);

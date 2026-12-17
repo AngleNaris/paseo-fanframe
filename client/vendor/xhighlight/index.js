@@ -962,10 +962,10 @@ var style_default = `@font-face {
   --xhl-c: rgb(202 184 145 / 6.5%);
   --xhl-f: rgb(228 210 178 / 8.5%);
   --xhl-fp: rgb(238 202 142 / 15.5%);
-  --xhl-s1: #b9afa0;
-  --xhl-s2: #a09787;
-  --xhl-d1: -.09;
-  --xhl-d2: -.17;
+  --xhl-s1: #c1b7a8;
+  --xhl-s2: #aca394;
+  --xhl-d1: -.065;
+  --xhl-d2: -.13;
   --xhl-mix1: 84%;
   --xhl-mix2: 71%;
   --xhl-fade: .84;
@@ -973,10 +973,10 @@ var style_default = `@font-face {
   --xhl-nb-h: 146deg;
 }
 [data-xhl-theme="light"] {
-  --xhl-base: #1e222a;
+  --xhl-base: #282117;
   --xhl-surface: #f7f8fa;
   --xhl-bg: #f6f2e9;
-  --xhl-warm: #292925;
+  --xhl-warm: #2f271e;
   --xhl-b: #735e33;
   --xhl-n: #406542;
   --xhl-t: #5d527b;
@@ -993,16 +993,16 @@ var style_default = `@font-face {
   --xhl-quote-ink: #3f5251;
   --xhl-quote-fill: rgb(26 91 91 / 5.5%);
   --xhl-marker-ink: #376666;
-  --xhl-caption-ink: #5d6470;
+  --xhl-caption-ink: #69625a;
   --xhl-link-ink: #385777;
   --xhl-code-ink: #2a4f68;
   --xhl-code-fill: rgb(42 79 104 / 6.5%);
-  --xhl-del-ink: #6e737d;
-  --xhl-del-line: rgb(60 64 72 / 42%);
+  --xhl-del-ink: #78726a;
+  --xhl-del-line: rgb(66 57 46 / 42%);
   --xhl-mark-ink: #463612;
   --xhl-mark-fill: rgb(166 138 78 / 12%);
-  --xhl-rule-ink: rgb(30 34 42 / 16%);
-  --xhl-line-strong: rgb(30 34 42 / 28%);
+  --xhl-rule-ink: rgb(40 33 23 / 16%);
+  --xhl-line-strong: rgb(40 33 23 / 28%);
   --xhl-div-line: rgb(64 56 44 / 26%);
   --xhl-div-dot: rgb(120 92 48 / 54%);
   --xhl-orn-hi: rgb(75 64 103 / 52%);
@@ -1011,27 +1011,40 @@ var style_default = `@font-face {
   --xhl-c: rgb(115 94 51 / 6.5%);
   --xhl-f: rgb(136 98 42 / 7.5%);
   --xhl-fp: rgb(168 112 32 / 14%);
-  --xhl-s1: #40444d;
-  --xhl-s2: #5f646e;
-  --xhl-d1: .135;
-  --xhl-d2: .252;
+  --xhl-s1: #3f372d;
+  --xhl-s2: #574f44;
+  --xhl-d1: .09;
+  --xhl-d2: .18;
   --xhl-mix1: 80%;
   --xhl-mix2: 68%;
   --xhl-fade: .88;
   --xhl-nb-c: .072;
   --xhl-nb-h: 146deg;
 }
-[data-xhl-theme="dark"][data-xhl-paper] { --xhl-s1: #c7c1b5; --xhl-s2: #aea89d; }
-[data-xhl-theme="light"][data-xhl-paper] { --xhl-s1: #494943; --xhl-s2: #65645f; --xhl-d2: .232; }
+[data-xhl-theme="dark"][data-xhl-paper] { --xhl-s1: #cfc9bd; --xhl-s2: #bab4a9; }
+[data-xhl-theme="light"][data-xhl-paper] { --xhl-s1: #463e34; --xhl-s2: #5f564c; }
+/* Two levels share STEP but need the original, wider gap. */
+[data-xhl-theme="dark"][data-xhl-levels="two"] { --xhl-d1: -.09; --xhl-s1: #b9afa0; }
+[data-xhl-theme="light"][data-xhl-levels="two"] { --xhl-d1: .135; --xhl-s1: #4b4338; }
+[data-xhl-theme="dark"]:where([data-xhl-levels="two"])[data-xhl-paper] { --xhl-s1: #c7c1b5; }
+[data-xhl-theme="light"]:where([data-xhl-levels="two"])[data-xhl-paper] { --xhl-s1: #534a40; }
 [data-xhl-theme="dark"][data-xhl-guard="off"] {
   --xhl-d1: -.06; --xhl-d2: -.115; --xhl-s1: #c3b9a9; --xhl-s2: #b1a898;
   --xhl-mix1: 80%; --xhl-mix2: 60%;
 }
 [data-xhl-theme="light"][data-xhl-guard="off"] {
-  --xhl-d1: .085; --xhl-d2: .17; --xhl-s1: #333740; --xhl-s2: #494e57;
+  --xhl-d1: .085; --xhl-d2: .17; --xhl-s1: #3e362b; --xhl-s2: #544c41;
   --xhl-mix1: 76%; --xhl-mix2: 60%;
 }
+[data-xhl-theme="dark"][data-xhl-paper][data-xhl-guard="off"] { --xhl-s1: #d0cbbf; --xhl-s2: #bfb9ad; }
+[data-xhl-theme="light"][data-xhl-paper][data-xhl-guard="off"] { --xhl-s1: #453c33; --xhl-s2: #5c5349; }
+/* Classic mixes ink with the surface. Keep two-sentence contrast independent. */
+[data-xhl-theme="dark"][data-xhl-rhythm="three-stop"] { --xhl-mix1: 90%; --xhl-mix2: 80%; }
+[data-xhl-theme="light"][data-xhl-rhythm="three-stop"] { --xhl-mix1: 88%; --xhl-mix2: 76%; }
+[data-xhl-theme="dark"][data-xhl-rhythm="three-stop"][data-xhl-guard="off"] { --xhl-mix1: 88%; --xhl-mix2: 76%; }
+[data-xhl-theme="light"][data-xhl-rhythm="three-stop"][data-xhl-guard="off"] { --xhl-mix1: 86%; --xhl-mix2: 72%; }
 [data-xhl-theme] {
+  --xhl-link-line: color-mix(in srgb,currentColor 76%,transparent);
   --xhl-primary: var(--xhl-ink,var(--xhl-base));
   --xhl-step-ink: var(--xhl-s1);
   --xhl-dim-ink: var(--xhl-s2);
@@ -1141,8 +1154,9 @@ var style_default = `@font-face {
 }
 @supports (color: oklch(from red l c h)) {
   [data-xhl-theme] {
-    --xhl-step-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d1)) c h);
-    --xhl-dim-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d2)) c h);
+    /* Preserve both ink channels when Chromium drops the hue of near-neutral paper. */
+    --xhl-step-ink: oklab(from var(--xhl-primary) calc(l + var(--xhl-d1)) a b);
+    --xhl-dim-ink: oklab(from var(--xhl-primary) calc(l + var(--xhl-d2)) a b);
     --xhl-nb-b1: oklch(from var(--xhl-primary) l calc(c + (var(--xhl-nb-c) - c) * .9) var(--xhl-nb-h));
     --xhl-nb-b2: oklch(from var(--xhl-primary) l calc(c + (var(--xhl-nb-c) - c) * .66) var(--xhl-nb-h));
     --xhl-nb-b3: oklch(from var(--xhl-primary) l calc(c + (var(--xhl-nb-c) - c) * .42) var(--xhl-nb-h));
@@ -1162,7 +1176,7 @@ var style_default = `@font-face {
   }
 }
 [data-xhl-theme="dark"][data-xhl-rhythm="adaptive-v2"] { --xhl-step-ink: #beb4a4; --xhl-g: #decbad; }
-[data-xhl-theme="light"][data-xhl-rhythm="adaptive-v2"] { --xhl-step-ink: #41454e; --xhl-g: #2f1e06; }
+[data-xhl-theme="light"][data-xhl-rhythm="adaptive-v2"] { --xhl-step-ink: #4c4439; --xhl-g: #2f1e06; }
 [data-xhl-theme][data-xhl-paper] {
   --xhl-primary: var(--xhl-ink,var(--xhl-warm));
   color: var(--xhl-primary);
@@ -1538,6 +1552,7 @@ p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):where(h1 + p,[data-x
 }
 [data-xhl-hierarchy] :where(ul ul > li):not(:where([data-xhl-task],.task-list-item,[data-xhl-ignore],[data-xhl-ignore] *))::before {
   box-sizing: border-box;
+  inset-block-start: calc(var(--xhl-list-leading,var(--xhl-auto-list,1.7)) * .5em - 2.25px);
   inline-size: 4.5px;
   block-size: 4.5px;
   background-color: transparent;
@@ -1565,11 +1580,12 @@ p[data-xhl-block][data-xhl-hierarchy]:not([data-xhl-media]):where(h1 + p,[data-x
 [data-xhl-hierarchy] :where(li[data-xhl-task],li.task-list-item):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
   list-style: none;
 }
-[data-xhl-hierarchy] :where(li > input[type="checkbox"],li > p > input[type="checkbox"]):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
+[data-xhl-hierarchy] :where(li > input[type="checkbox"],li > span > input[type="checkbox"],li > p > input[type="checkbox"]):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
+  font-size: inherit;
   inline-size: .94em;
   block-size: .94em;
   margin: 0 .36em 0 -1.3em;
-  vertical-align: -.11em;
+  vertical-align: -.14em;
   accent-color: var(--xhl-bracket,var(--xhl-b));
 }
 li[data-xhl-block][data-xhl-hierarchy] {
@@ -1678,19 +1694,21 @@ th[data-xhl-block][data-xhl-hierarchy] {
   font-size: inherit;
   line-height: inherit;
 }
-:where([data-xhl-hierarchy] :not(pre) > code):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
+:where([data-xhl-hierarchy] :not(pre) > code):not(:where(button *,[role="button"] *,[data-xhl-ignore],[data-xhl-ignore] *)) {
   font-family: var(--xhl-mono,var(--xhl-mono-stack));
   font-size: .875em;
-  padding: .1em .36em;
+  padding: .02em .36em .18em;
+  vertical-align: .18em;
   background-color: var(--xhl-code-bg,var(--xhl-code-fill));
   border: 1px solid var(--xhl-rule,var(--xhl-rule-ink));
   border-radius: 0;
 }
-:where([data-xhl-hierarchy] kbd):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
+:where([data-xhl-hierarchy] kbd):not(:where(button *,[role="button"] *,[data-xhl-ignore],[data-xhl-ignore] *)) {
   font-family: var(--xhl-mono,var(--xhl-mono-stack));
   font-size: .83em;
   line-height: 1;
-  padding: .13em .42em;
+  padding: .14em .42em .12em;
+  vertical-align: .11em;
   background-color: var(--xhl-code-bg,var(--xhl-code-fill));
   border: 1px solid var(--xhl-line-strong);
   border-block-end-width: 2px;
@@ -1748,14 +1766,23 @@ th[data-xhl-block][data-xhl-hierarchy] {
 :where([data-xhl-theme]) *::-webkit-scrollbar-thumb {
   border-radius: 0;
 }
-:where([data-xhl-hierarchy] a:any-link):not(:where(button,[role="button"],[data-xhl-ignore],[data-xhl-ignore] *)) {
+:where([data-xhl-hierarchy] a:any-link):not(:where(button,[role="button"],:has(> :is(img,code):only-child),[data-xhl-ignore],[data-xhl-ignore] *)) {
   text-decoration-line: underline;
   text-underline-offset: .22em;
   text-decoration-thickness: 1px;
-  text-decoration-color: color-mix(in srgb,currentColor 38%,transparent);
+  text-decoration-color: var(--xhl-link-line);
+}
+:where([data-xhl-hierarchy] a:any-link:has(> code:only-child)):not(:where(button,[role="button"],[data-xhl-ignore],[data-xhl-ignore] *)) {
+  text-decoration-line: none;
+}
+:where([data-xhl-hierarchy] a:any-link:is(:hover,:focus-visible) > code:only-child):not(:where([data-xhl-ignore],[data-xhl-ignore] *)) {
+  border-color: currentColor;
 }
 :where([data-xhl-hierarchy] a:any-link:is(:hover,:focus-visible)):not(:where(button,[role="button"],[data-xhl-ignore],[data-xhl-ignore] *)) {
   text-decoration-color: currentColor;
+  outline: none;
+}
+:where([data-xhl-hierarchy] a:any-link:focus):not(:where(button,[role="button"],[data-xhl-ignore],[data-xhl-ignore] *)) {
   outline: none;
 }
 :where([data-xhl-hierarchy] :is(sup,sub)):not(:where(pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {
@@ -2820,6 +2847,7 @@ var minimal = {
   paper: false,
   grain: false
 };
+var defaultComfort = Object.freeze({ ...minimal, type: true, hierarchy: true, dividers: true, cues: true, lamp: true, spacing: true, trim: true });
 var comfortPresets = Object.freeze({
   off: Object.freeze(minimal),
   reading: Object.freeze({ ...minimal, type: true, hierarchy: true, dividers: true, spacing: true, trim: true, groups: true, flow: true, paper: true }),
@@ -2830,17 +2858,20 @@ function resolveOptions(options = {}, previous) {
   if (!Object.hasOwn(presets, rules)) throw new TypeError("Unknown text preset");
   const scale = options.scale ?? previous?.scale ?? "auto";
   if (!scales.has(scale)) throw new TypeError("Unknown typography scale");
-  const voice = options.voice ?? previous?.voice ?? "auto";
+  const voice = options.voice ?? previous?.voice ?? "kaiti";
   if (!voices.has(voice)) throw new TypeError("Unknown typography voice");
   const next = { ...previous, ...previous && !options.preset ? {} : presets[rules], ...options, preset: rules, scale, voice };
+  const changingPreset = options.preset && options.preset !== previous?.preset;
+  next.anchors = options.anchors ?? (changingPreset ? void 0 : previous?.anchors) ?? next.rhythm === "adaptive";
   next.numberBleed = resolveBleed(options.numberBleed, previous?.numberBleed);
   next.hueShift = options.hueShift !== void 0 ? normalizeHueShift(options.hueShift) : previous?.hueShift ?? 0;
   if (options.hueMirror !== void 0 && typeof options.hueMirror !== "boolean") throw new TypeError("Invalid hueMirror");
   next.hueMirror = options.hueMirror !== void 0 ? options.hueMirror : previous?.hueMirror ?? false;
-  next.chromaScale = options.chromaScale !== void 0 ? clamp(options.chromaScale, 0, 1.5, "chromaScale") : previous?.chromaScale ?? 1;
+  next.chromaScale = options.chromaScale !== void 0 ? clamp(options.chromaScale, 0, 1.5, "chromaScale") : previous?.chromaScale ?? 1.35;
   const comfort = options.comfort;
   if (typeof comfort === "string" && !Object.hasOwn(comfortPresets, comfort)) throw new TypeError("Unknown comfort preset");
-  next.comfort = typeof comfort === "string" ? { ...comfortPresets[comfort] } : { ...minimal, ...previous?.comfort, ...comfort };
+  const initialComfort = comfort === void 0 && rules !== "raw" ? defaultComfort : minimal;
+  next.comfort = typeof comfort === "string" ? { ...comfortPresets[comfort] } : { ...previous?.comfort ?? initialComfort, ...comfort };
   if (comfort && typeof comfort === "object") {
     if ("type" in comfort) {
       for (const key of ["hierarchy", "spacing", "trim"]) next.comfort[key] = comfort[key] ?? comfort.type;
@@ -2879,7 +2910,7 @@ var BASE_OKLCH = {
   },
   light: {
     bg: [0.962, 0.013, 90],
-    warm: [0.279, 8e-3, 92],
+    warm: [0.279, 0.02, 74],
     n: [0.468, 0.07, 146],
     g: [0.382, 0.074, 146],
     b: [0.494, 0.066, 84],
@@ -3232,6 +3263,7 @@ var Controller = class {
     this.theme();
     root.dataset.xhlGuard = options.guard;
     root.dataset.xhlRhythm = options.rhythm;
+    root.dataset.xhlLevels = options.levels;
     root.dataset.xhlStructure = options.structure;
     if (options.scale && options.scale !== "auto") root.dataset.xhlScale = options.scale;
     else root.removeAttribute("data-xhl-scale");
@@ -3519,7 +3551,7 @@ var Controller = class {
     this.marked.clear();
     for (const fig of this.figures) fig.removeAttribute("data-xhl-align");
     this.figures.clear();
-    for (const name of ["theme", "guard", "rhythm", "structure", "scale", "voice", "hierarchy", "dividers", "paper", "grain", "flow", "lamp", "lit", "pinned", "latin", "align", "has-type"]) this.root.removeAttribute("data-xhl-" + name);
+    for (const name of ["theme", "guard", "rhythm", "levels", "structure", "scale", "voice", "hierarchy", "dividers", "paper", "grain", "flow", "lamp", "lit", "pinned", "latin", "align", "has-type"]) this.root.removeAttribute("data-xhl-" + name);
     this.resetPalette();
     this.resetTile();
     owners.delete(this.root);

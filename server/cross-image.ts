@@ -1,4 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { stageNativeImages, supportsNativeImages } from "./native-images";
 import {
   CROSS_IMAGE_TIMELINE_KIND,
   CROSS_IMAGE_TIMELINE_VERSION,
@@ -207,6 +208,13 @@ export function registerCrossImageHandlers(server: PluginServerContext): () => v
       ]);
       const trimmed = input.text.trim();
       const effectivePrompt = trimmed.length > 0 ? trimmed : "[图片]";
+      if (supportsNativeImages()) {
+        const attachments = await stageNativeImages(loaded.map(({ meta, bytes }) => ({
+          read: async () => bytes, name: meta.name, mimeType: meta.mimeType,
+        })));
+        await paseo.agents.ref(input.agentId).send(effectivePrompt, { attachments });
+        return { ok: true };
+      }
       const wireImages = loaded.map(({ meta, bytes }) => ({
         data: bufMod.Buffer.from(bytes).toString("base64"),
         mimeType: meta.mimeType,

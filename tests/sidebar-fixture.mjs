@@ -39,6 +39,54 @@ export function menu({ mobile = false, plugins = false } = {}) {
   </div></div></div>`;
 }
 
+// Synthetic 0.21.5 header nav rows:
+// - Plugin SidebarRow wraps SidebarHeaderRow in an outer single-child View (.srow).
+// - SidebarHeaderRow -> PressRow renders an absolute-fill press layer beside the
+//   pointer-events:none icon/label content View and optional trailing slot.
+export function row0215(testID, label, trailing = "", { wrapped = true } = {}) {
+  const headerRow = `<div class="hrow"><div class="hrow-row">
+    <div class="hrow-press" role="button" tabindex="0" data-testid="${testID}" aria-label="${label}"></div>
+    <div class="hrow-content">${icon("menu")}<div class="hrow-label">${label}</div></div>
+    ${trailing}
+  </div></div>`;
+  return wrapped ? `<div class="srow">${headerRow}</div>` : headerRow;
+}
+
+export function menu0215(items = [
+  ["plugin-sidebar-paseo-moonphase-moonphase", "月相仪", ""],
+  ["plugin-sidebar-paseo-watch-watchtower", "观星台",
+    '<div class="hrow-trailing"><div class="hrow-badge"><span>5</span></div></div>'],
+], options = {}) {
+  return `<div data-testid="sidebar-nav-scroll"><div><div class="hgroup">${
+    items.map(item => row0215(...item, options)).join("")
+  }</div></div></div>`;
+}
+
+// Synthetic 0.21.5 compact/mobile PhoneListTopView -> PhonePluginsGroup:
+// sidebar-nav-scroll is absent; plugin rows live directly inside [data-testid="sidebar-plugins"]
+// with SidebarHeaderRow(variant="inline") (0 horizontal padding, 36px touch height) inside
+// PhonePluginsGroup's 8px-padded wrapper.
+export function phonePlugins0215(items = [
+  ["plugin-sidebar-paseo-moonphase-moonphase", "月相仪", ""],
+  ["plugin-sidebar-paseo-watch-watchtower", "观星台",
+    '<div class="hrow-trailing"><div class="hrow-badge"><span>5</span></div></div>'],
+], { collapsed = false } = {}) {
+  const rows = items.map(([id, label, trailing = ""]) =>
+    `<div class="srow"><div class="hrow-inline"><div class="hrow-row hrow-row-touch">
+      <div class="hrow-press" role="button" tabindex="0" data-testid="${id}" aria-label="${label}"></div>
+      <div class="hrow-content hrow-content-touch">${icon("menu")}<div class="hrow-label">${label}</div></div>
+      ${trailing}
+    </div></div></div>`).join("");
+  const body = collapsed ? "" : `<div class="pbody"><div class="prows" data-testid="sidebar-plugins">${rows}</div></div>`;
+  return `<div class="phone-top">
+    <div class="phone-logo-bar"><div class="phone-logo" data-testid="sidebar-phone-logo">Paseo</div></div>
+    <div class="pgroup">
+      <div class="phead"><div class="hrow-press" role="button" tabindex="0" data-testid="sidebar-plugins-header" aria-label="插件"></div><div class="phead-title">插件 ▾</div></div>
+      ${body}
+    </div>
+  </div>`;
+}
+
 export function fixture(header) {
   return `<!doctype html><html lang="zh-CN" class="dark"><meta charset="utf-8">
     <style>
@@ -62,6 +110,25 @@ export function fixture(header) {
       .workspace { margin: 0 8px; padding: 4px 12px 4px 32px; height: 28px }
       .selected { background: #333845 }
       section { padding: 8px 0 14px; border-top: 1px solid #353a44 }
+      .hgroup { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px }
+      .srow { display: flex; flex-direction: column }
+      .hrow { padding: 0 8px }
+      .hrow-row { position: relative; display: flex; flex-direction: row; align-items: center; min-height: 28px }
+      .hrow-press { position: absolute; top: 0; left: 0; right: 0; bottom: 0 }
+      .hrow-content { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center;
+        gap: 8px; min-height: 28px; padding: 4px 8px; pointer-events: none }
+      .hrow-label { flex-shrink: 1; white-space: nowrap }
+      .hrow-trailing { display: flex; align-items: center; gap: 4px; padding-right: 8px }
+      .hrow-badge { min-width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
+        background: #8b7ce0; color: #101216; font: 600 11px/16px "Segoe UI"; padding: 0 5px }
+      .phone-logo-bar { height: 48px; display: flex; align-items: center; padding: 8px 16px 0 }
+      .phone-logo { font: 700 18px/22px "Segoe UI",sans-serif; letter-spacing: -.02em; color: #d6ccbc }
+      .pgroup { padding: 0 8px }
+      .phead { position: relative; height: 34px; display: flex; align-items: center; padding: 0 8px; color: #9c9993; font-size: 12px }
+      .pbody { padding-bottom: 6px }
+      .prows { display: flex; flex-direction: column; row-gap: 2px; padding-bottom: 2px }
+      .hrow-inline { width: 100%; display: flex; flex-direction: column; justify-content: center }
+      .hrow-row-touch, .hrow-content-touch { min-height: 36px }
     </style><body><div id="root">${header}
       <section><div class="project"><b>F</b>paseo-fanframe</div>
         <div class="workspace selected">侧栏布局回归</div>

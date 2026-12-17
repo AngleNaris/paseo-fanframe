@@ -112,6 +112,8 @@ before(async () => {
   const executablePath = process.env.KFL_CHROMIUM ||
     (!existsSync(chromium.executablePath()) && existsSync(chrome) ? chrome : undefined);
   server = await chromium.launchServer({ headless: true, host: "127.0.0.1", port: 0, executablePath });
+  console.log("Scroll test Chromium", server.process().pid, "port", new URL(server.wsEndpoint()).port,
+    new Date().toISOString(), server.process().spawnfile, "--headless");
   browser = await chromium.connect(server.wsEndpoint());
 });
 
@@ -127,12 +129,13 @@ after(async () => {
     probe.once("error", reject);
     probe.listen(port, "127.0.0.1", () => probe.close(resolve));
   });
+  console.log("Browser exited", child.pid, "released", port);
 });
 
-async function openChat(t, prefs = {}) {
+async function openChat(t, prefs = {}, deviceScaleFactor = 1) {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 860 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor,
     offline: true,
     serviceWorkers: "block",
     colorScheme: "dark",
@@ -162,6 +165,195 @@ async function openChat(t, prefs = {}) {
   });
   return page;
 }
+
+test("classic prose and xHighLight share warm paper ink and aligned inline Markdown", async t => {
+  const page = await openChat(t, { comfortBg: "paper", xhighlightTrial: false });
+  await page.evaluate(() => {
+    const p = document.querySelector("#chat-col .enrm-text > p");
+    p.innerHTML = '查看<a href="#guide">指南</a>，运行 <code>git log</code> 或按 <kbd>Ctrl</kbd>。';
+  });
+  for (const trial of [false, true]) {
+    if (trial) await page.evaluate(() => FF.updateFanframePrefs({ xhighlightTrial: true }));
+    const ink = await page.evaluate(() => {
+      const p = document.querySelector("#chat-col .enrm-text > p");
+      const style = el => getComputedStyle(p.querySelector(el));
+      const shift = el => parseFloat(style(el).verticalAlign) / parseFloat(style(el).fontSize);
+      const prop = name => getComputedStyle(p).getPropertyValue(name).trim();
+      return { body: getComputedStyle(p).color, line: style("a").textDecorationColor,
+        code: shift("code"), key: shift("kbd"), mix: [prop("--ff-mix-mid"), prop("--ff-mix-soft")],
+        levels: document.getElementById("chat").dataset.xhlLevels };
+    });
+    assert.equal(ink.body, "rgb(47, 39, 30)");
+    assert.equal(ink.levels, trial ? "three" : undefined);
+    assert.deepEqual(ink.mix, ["88%", "76%"]);
+    assert.match(ink.line, /\/ 0\.76\)$/);
+    assert.ok(Math.abs(ink.code - .18) < .001 && Math.abs(ink.key - .11) < .001);
+  }
+});
+
+// Compare painted glyphs, not just the two CSS declarations. In the reported
+// desktop case .08em was applied, but the lowercase ink still sat below 在.
+test("CJK and inline monospace ink share an optical center at desktop scaling", async t => {
+  const page = await openChat(t, { xhighlightTrial: true }, 1.5);
+  await page.evaluate(() => {
+    const col = document.getElementById("chat-col");
+    col.innerHTML = '<div data-testid="assistant-message"><div class="enrm-text"></div></div>';
+    const markdown = col.querySelector(".enrm-text");
+    for (const size of [14, 18]) {
+      const p = document.createElement("p");
+      p.id = "ink-" + size;
+      p.style.cssText = 'margin:0;padding:12px;font-family:"Microsoft YaHei UI",sans-serif;font-size:' + size + 'px';
+      p.innerHTML = '<span>在</span> <code style="font: .875em Consolas,monospace">paseo-watch</code> 插件中按 <kbd style="font-family:Consolas,monospace">Ctrl</kbd>。';
+      markdown.append(p);
+    }
+    col.insertAdjacentHTML("beforeend", [
+      '<div data-testid="assistant-message"><div class="enrm-text"><div class="enrm-admonition"><p style="font-size:15px">在 <code id="admon-code">paseo-watch</code> 按 <kbd id="admon-kbd">Ctrl</kbd></p></div><div data-paseo-markdown-tag="pre"><span id="paseo-fenced" data-paseo-markdown-tag="code">fenced</span></div></div></div>',
+      '<div class="pw-bc-rich"><p>在 <code class="pw-md-code">paseo</code></p></div>',
+      '<div id="paseo-watch-project-thread"><p>在 <code id="thread-code" class="pw-md-code">paseo</code></p></div>',
+      '<pre><code>fenced</code></pre>',
+    ].join(""));
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div data-testid="fanframe-ask-question-1"><div class="enrm-text"><p style="font-size:15px">提问 <code id="outside-code">paseo-fanframe</code> 按 <kbd id="outside-kbd">Esc</kbd></p><button><code id="btn-code">btn</code></button></div></div>',
+    );
+  });
+  for (const [trial, bg] of [[true, "night"], [true, "paper"], [false, "paper"], [false, "night"]]) {
+    await page.evaluate(([xhighlightTrial, comfortBg]) => FF.updateFanframePrefs({ xhighlightTrial, comfortBg }), [trial, bg]);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      for (let i = 0; i < 5; ++i) await new Promise(requestAnimationFrame);
+    });
+    const shiftOf = (selector) =>
+      page.locator(selector).evaluate((el) => {
+        const css = getComputedStyle(el);
+        return parseFloat(css.verticalAlign) / parseFloat(css.fontSize);
+      });
+    for (const sel of [".pw-bc-rich .pw-md-code", "#admon-code", "#thread-code", "#outside-code"]) {
+      assert.ok(Math.abs((await shiftOf(sel)) - .18) < .001, `${sel} expected .18em (trial=${trial}, bg=${bg})`);
+    }
+    for (const sel of ["#admon-kbd", "#outside-kbd"]) {
+      assert.ok(Math.abs((await shiftOf(sel)) - .11) < .001, `${sel} expected .11em (trial=${trial}, bg=${bg})`);
+    }
+    for (const sel of ["#chat-col pre code", "#paseo-fenced", "#btn-code"]) {
+      assert.equal(await page.locator(sel).evaluate(el => getComputedStyle(el).verticalAlign), "baseline", `${sel} must remain baseline`);
+    }
+    for (const size of [14, 18]) {
+      const sample = page.locator("#ink-" + size);
+      const png = await sample.screenshot({ animations: "disabled" });
+      const offsets = await sample.evaluate(async (p, { data, dark }) => {
+        const img = new Image();
+        img.src = "data:image/png;base64," + data;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+        const origin = p.getBoundingClientRect();
+        const center = (selector, start, end) => {
+          const node = p.querySelector(selector).firstChild;
+          const range = document.createRange();
+          range.setStart(node, start);
+          range.setEnd(node, end);
+          const rect = range.getBoundingClientRect();
+          const left = Math.ceil((rect.left - origin.left) * devicePixelRatio);
+          const right = Math.floor((rect.right - origin.left) * devicePixelRatio);
+          const rows = [];
+          for (let y = 0; y < img.height; ++y) {
+            let count = 0;
+            for (let x = left; x < right; ++x) {
+              const green = pixels[(y * img.width + x) * 4 + 1];
+              if (dark ? green > 134 : green < 142) count++;
+            }
+            if (count && count < right - left - 1) rows.push(y);
+          }
+          if (!rows.length) throw Error("No painted ink for " + selector);
+          return (rows[0] + rows.at(-1)) / 2;
+        };
+        const han = center("span", 0, 1);
+        return [center("code", 1, 5) - han, center("kbd", 0, 4) - han];
+      }, { data: png.toString("base64"), dark: bg === "night" });
+      t.diagnostic((trial ? "reader " : "default ") + bg + " " + size + "px, code/kbd center offsets in device pixels " + offsets);
+      assert.ok(offsets.every(offset => Math.abs(offset) <= 1.5), JSON.stringify({ trial, bg, size, offsets }));
+    }
+  }
+});
+
+test("mixed CJK/Latin inline elements, task checkboxes, code-links and vendor xHighLight stay synced", async t => {
+  const vendorCss = await import("node:fs").then((fs) =>
+    fs.readFileSync(join(root, "client/vendor/xhighlight/index.js"), "utf8"),
+  );
+  assert.match(vendorCss, /padding:\s*\.02em \.36em \.18em;\s*vertical-align:\s*\.18em;/);
+  assert.match(vendorCss, /padding:\s*\.14em \.42em \.12em;\s*vertical-align:\s*\.11em;/);
+  assert.doesNotMatch(vendorCss, /vertical-align:\s*\.08em;/);
+  assert.doesNotMatch(vendorCss, /vertical-align:\s*\.14em;/);
+
+  const page = await openChat(t, { xhighlightTrial: true }, 1.5);
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty(
+      "--paseo-ui-font",
+      'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+    );
+    const uiStyle = document.createElement("style");
+    uiStyle.id = "paseo-ui-font";
+    uiStyle.textContent =
+      ':is(#root, #overlay-root) *:not([data-pmono]):not([data-pmono] *):not([role="math"]):not([role="math"] *):not(.katex):not(.katex *){font-family:var(--paseo-ui-font);}';
+    document.head.appendChild(uiStyle);
+
+    const col = document.getElementById("chat-col");
+    col.innerHTML = [
+      '<div data-testid="assistant-message"><div class="enrm-text">',
+      '<p id="mix-p" style="font-size:18px">正文 <strong id="mix-strong">加粗 Bold</strong> <em id="mix-em">斜体 Italic</em> <del id="mix-del">删除 Del</del> <mark id="mix-mark">标记 Mark</mark> <a id="mix-link" href="#a">链接 Link</a> <a id="mix-code-link" href="#b"><code>C:\\\\path</code></a> <kbd id="mix-kbd">Ctrl</kbd></p>',
+      '<ul style="font-size:18px"><li id="mix-li"><span>普通条目 Mixed</span></li><li id="mix-task"><span><input id="mix-cb" type="checkbox" checked>已完成 Task</span></li></ul>',
+      '</div></div>',
+    ].join("");
+  });
+
+  for (const trial of [true, false]) {
+    await page.evaluate((xhighlightTrial) => FF.updateFanframePrefs({ xhighlightTrial }), trial);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      for (let i = 0; i < 6; ++i) await new Promise(requestAnimationFrame);
+    });
+    const state = await page.evaluate(() => {
+      const cs = (sel) => getComputedStyle(document.querySelector(sel));
+      const pFont = cs("#mix-p").fontFamily;
+      const kbd = cs("#mix-kbd");
+      const kbdFs = parseFloat(kbd.fontSize);
+      const cb = cs("#mix-cb");
+      const cbFs = parseFloat(cb.fontSize);
+      return {
+        pFont,
+        inlineInherit: ["#mix-strong", "#mix-em", "#mix-del", "#mix-mark", "#mix-link", "#mix-li > span"].every(
+          (sel) => cs(sel).fontFamily === pFont,
+        ),
+        textLinkDeco: cs("#mix-link").textDecorationLine,
+        codeLinkDeco: cs("#mix-code-link").textDecorationLine,
+        kbdMono: /Cascadia|Consolas|mono/i.test(kbd.fontFamily),
+        kbdLh: parseFloat(kbd.lineHeight) / kbdFs,
+        kbdVa: parseFloat(kbd.verticalAlign) / kbdFs,
+        kbdPadTop: parseFloat(kbd.paddingTop) / kbdFs,
+        kbdPadBot: parseFloat(kbd.paddingBottom) / kbdFs,
+        cbFs,
+        cbVa: parseFloat(cb.verticalAlign) / cbFs,
+      };
+    });
+    assert.equal(state.textLinkDeco, "underline", JSON.stringify({ trial, state }));
+    assert.equal(state.codeLinkDeco, "none", JSON.stringify({ trial, state }));
+    assert.equal(state.kbdMono, true, JSON.stringify({ trial, state }));
+    assert.ok(Math.abs(state.kbdLh - 1) < 0.05, JSON.stringify({ trial, state }));
+    assert.ok(Math.abs(state.kbdVa - 0.11) < 0.002, JSON.stringify({ trial, state }));
+    assert.ok(Math.abs(state.kbdPadTop - 0.14) < 0.005, JSON.stringify({ trial, state }));
+    assert.ok(Math.abs(state.kbdPadBot - 0.12) < 0.005, JSON.stringify({ trial, state }));
+    assert.ok(Math.abs(state.cbFs - 18) < 0.5, JSON.stringify({ trial, state }));
+    assert.ok(Math.abs(state.cbVa - (-0.14)) < 0.005, JSON.stringify({ trial, state }));
+    if (trial) {
+      assert.equal(state.inlineInherit, true, JSON.stringify({ trial, state }));
+      assert.match(state.pFont, /xhl-punctuation/);
+    }
+  }
+});
 
 test("scroll-to-bottom button aligns to composer via host variable without mutating documentElement", async (t) => {
   const page = await openChat(t, { xhighlightTrial: true });

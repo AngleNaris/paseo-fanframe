@@ -76,28 +76,28 @@ export const FANFRAME_COMFORT_BG_SPECS: Readonly<
     label: "柔雾纸白（低眩光冷白 · #F3F5F8）",
     polarity: "light",
     bg: "#f3f5f8",
-    ink: "#1d222b",
-    muted: "#596273",
+    ink: "#2f271e",
+    muted: "#69625a",
     surface1: "#eaeef4",
     surface2: "#e3e8f0",
-    rule: "rgba(29, 34, 43, 0.13)",
-    lineStrong: "rgba(29, 34, 43, 0.22)",
-    mixMid: "68%",
-    mixSoft: "50%",
+    rule: "rgba(47, 39, 30, 0.13)",
+    lineStrong: "rgba(47, 39, 30, 0.22)",
+    mixMid: "88%",
+    mixSoft: "76%",
   },
   parchment: {
     id: "parchment",
     label: "暖纸羊皮（护眼暖书页 · #F4EFE6）",
     polarity: "light",
     bg: "#f4efe6",
-    ink: "#26221c",
+    ink: "#2f271e",
     muted: "#655e53",
     surface1: "#ebe4d7",
     surface2: "#e4dccd",
     rule: "rgba(46, 38, 26, 0.14)",
     lineStrong: "rgba(46, 38, 26, 0.23)",
-    mixMid: "68%",
-    mixSoft: "50%",
+    mixMid: "88%",
+    mixSoft: "76%",
   },
   sage: {
     id: "sage",
@@ -110,8 +110,8 @@ export const FANFRAME_COMFORT_BG_SPECS: Readonly<
     surface2: "#d3e0d7",
     rule: "rgba(28, 38, 32, 0.13)",
     lineStrong: "rgba(28, 38, 32, 0.22)",
-    mixMid: "68%",
-    mixSoft: "50%",
+    mixMid: "88%",
+    mixSoft: "76%",
   },
   night: {
     id: "night",
@@ -124,8 +124,8 @@ export const FANFRAME_COMFORT_BG_SPECS: Readonly<
     surface2: "#2f2c28",
     rule: "rgba(221, 212, 197, 0.14)",
     lineStrong: "rgba(221, 212, 197, 0.23)",
-    mixMid: "72%",
-    mixSoft: "52%",
+    mixMid: "90%",
+    mixSoft: "80%",
   },
   navy: {
     id: "navy",
@@ -138,8 +138,8 @@ export const FANFRAME_COMFORT_BG_SPECS: Readonly<
     surface2: "#232e3b",
     rule: "rgba(213, 221, 232, 0.14)",
     lineStrong: "rgba(213, 221, 232, 0.23)",
-    mixMid: "72%",
-    mixSoft: "52%",
+    mixMid: "90%",
+    mixSoft: "80%",
   },
   oled: {
     id: "oled",
@@ -152,8 +152,8 @@ export const FANFRAME_COMFORT_BG_SPECS: Readonly<
     surface2: "#13161b",
     rule: "rgba(207, 202, 192, 0.15)",
     lineStrong: "rgba(207, 202, 192, 0.24)",
-    mixMid: "77%",
-    mixSoft: "60%",
+    mixMid: "90%",
+    mixSoft: "80%",
   },
 };
 
@@ -212,23 +212,23 @@ const XHIGHLIGHT_VOICES = new Set<FanframeXHighlightVoice>([
   "kaiti",
 ]);
 
-const DEFAULT_PREFS: FanframePrefs = {
+export const DEFAULT_PREFS: Readonly<FanframePrefs> = {
   sharpCorners: true,
   markdownPalette: true,
   comfortBg: "auto",
   proseLayering: true,
-  xhighlightTrial: false,
-  xhighlightPreset: "hierarchy",
+  xhighlightTrial: true,
+  xhighlightPreset: "adaptive",
   xhighlightAnchors: true,
   xhighlightNumberBleed: true,
   xhighlightNumberBleedRadius: 1.25,
   xhighlightNumberBleedStrength: 1,
-  xhighlightChromaScale: 1,
+  xhighlightChromaScale: 1.35,
   xhighlightHueShift: 0,
   xhighlightHueMirror: false,
   xhighlightBlockHierarchy: true,
   xhighlightDividers: true,
-  xhighlightScale: "balanced",
+  xhighlightScale: "auto",
   xhighlightVoice: "kaiti",
   xhighlightCues: true,
   xhighlightLamp: true,
@@ -567,7 +567,8 @@ export function readFanframePrefs(): FanframePrefs {
         typeof parsed.proseLayering === "boolean"
           ? parsed.proseLayering
           : DEFAULT_PREFS.proseLayering,
-      xhighlightTrial: parsed.xhighlightTrial === true,
+      xhighlightTrial:
+        typeof parsed.xhighlightTrial === "boolean" ? parsed.xhighlightTrial : DEFAULT_PREFS.xhighlightTrial,
       xhighlightPreset:
         typeof parsed.xhighlightPreset === "string" &&
         XHIGHLIGHT_PRESETS.has(parsed.xhighlightPreset as FanframeXHighlightPreset)
@@ -943,20 +944,20 @@ html[${PROSE_MODE_ATTR}="dark"] {
   --ff-prose-surface2: #2a2e36;
   --ff-prose-rule: rgba(214, 204, 188, 0.14);
   --ff-prose-line-strong: rgba(214, 204, 188, 0.22);
-  --ff-mix-mid: 72%;
-  --ff-mix-soft: 52%;
+  --ff-mix-mid: 90%;
+  --ff-mix-soft: 80%;
 }
 html[${PROSE_MODE_ATTR}="light"] {
   --ff-prose-scheme: light;
   --ff-prose-bg: #f7f8fa;
-  --ff-prose-ink: #1e222a;
-  --ff-prose-muted: #5c6472;
+  --ff-prose-ink: #282117;
+  --ff-prose-muted: #69625a;
   --ff-prose-surface1: #ffffff;
   --ff-prose-surface2: #eef0f5;
-  --ff-prose-rule: rgba(30, 34, 42, 0.12);
-  --ff-prose-line-strong: rgba(30, 34, 42, 0.20);
-  --ff-mix-mid: 68%;
-  --ff-mix-soft: 50%;
+  --ff-prose-rule: rgba(40, 33, 23, 0.16);
+  --ff-prose-line-strong: rgba(40, 33, 23, 0.28);
+  --ff-mix-mid: 88%;
+  --ff-mix-soft: 76%;
 }
 ${presetRules}
 html[${PROSE_MODE_ATTR}] {
@@ -1056,7 +1057,7 @@ const LIGHT_MARKDOWN_TOKENS = `
   --ff-md-summary: hsl(211.94, 44.93%, 32%);
   --ff-md-summary-hover: hsl(212.14, 50%, 36%);
   --ff-md-table-th: rgba(111, 76, 145, 0.1);
-  --ff-md-kbd-text: #1e222a;
+  --ff-md-kbd-text: var(--ff-prose-ink, #282117);
   --ff-md-kbd-bg: #eef0f5;
   --ff-md-kbd-border: #c8cfd9;
   --ff-md-kbd-bottom: #aeb7c5;`;
@@ -1113,52 +1114,6 @@ html[${MODE_ATTR}] [data-testid^="sidebar-project-row-"] {
 }
 html[${MODE_ATTR}] [data-ff-project-title="true"] {
   color: var(--ff-project-color) !important;
-}
-/* FanFrame: Sharp 0px range sliders inside FanFrame settings (zero focus outline) */
-html[${MODE_ATTR}] input[type="range"][data-ff-range="true"] {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 18px;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-}
-html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]:focus,
-html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-}
-html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]::-webkit-slider-runnable-track {
-  height: 2px;
-  border-radius: 0;
-  background: var(--ff-prose-line-strong, rgba(214, 204, 188, 0.28));
-}
-html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 10px;
-  height: 10px;
-  margin-top: -4px;
-  border-radius: 0;
-  border: 1px solid var(--ff-accent, #916db0);
-  background: var(--ff-accent, #916db0);
-}
-html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]::-moz-range-track {
-  height: 2px;
-  border-radius: 0;
-  background: var(--ff-prose-line-strong, rgba(214, 204, 188, 0.28));
-}
-html[${MODE_ATTR}] input[type="range"][data-ff-range="true"]::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  border-radius: 0;
-  border: 1px solid var(--ff-accent, #916db0);
-  background: var(--ff-accent, #916db0);
 }
 `);
 
@@ -1311,7 +1266,7 @@ html[${MODE_ATTR}] :not(pre) > code {
   color: var(--ff-md-code) !important;
   background: var(--ff-md-code-bg) !important;
   border: 1px solid var(--ff-md-code-border) !important;
-  padding: 0.1em 0.36em !important;
+  padding: 0.02em 0.36em 0.18em !important;
 }
 html[${MODE_ATTR}] blockquote {
   border-left: 3px solid var(--ff-accent) !important;
@@ -1328,26 +1283,28 @@ html[${MODE_ATTR}] mark {
   padding: 0.1em 0.3em !important;
 }
 html[${MODE_ATTR}] kbd {
+  font-family: var(--xhl-mono, ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace) !important;
   color: var(--ff-md-kbd-text) !important;
   background: var(--ff-md-kbd-bg) !important;
   border: 1px solid var(--ff-md-kbd-border) !important;
   border-bottom: 2px solid var(--ff-md-kbd-bottom) !important;
-  padding: 0.15em 0.45em !important;
-  font-size: 0.85em !important;
+  padding: 0.14em 0.42em 0.12em !important;
+  font-size: 0.83em !important;
+  line-height: 1 !important;
 }
 html[${MODE_ATTR}] hr {
   border: none !important;
   border-top: 1px solid color-mix(in srgb, var(--ff-accent) 30%, transparent) !important;
 }
-html[${MODE_ATTR}] details {
+html[${MODE_ATTR}] details:not(.ff-reader *) {
   border-left: 2px solid color-mix(in srgb, var(--ff-md-summary) 40%, transparent) !important;
   padding-left: 0.75rem !important;
 }
-html[${MODE_ATTR}] details > summary {
+html[${MODE_ATTR}] details:not(.ff-reader *) > summary {
   color: var(--ff-md-summary) !important;
   font-weight: 600 !important;
 }
-html[${MODE_ATTR}] details > summary:hover {
+html[${MODE_ATTR}] details:not(.ff-reader *) > summary:hover {
   color: var(--ff-md-summary-hover) !important;
 }
 html[${MODE_ATTR}] th {
@@ -1363,29 +1320,68 @@ html[${MODE_ATTR}] ol > li::marker {
   font-weight: 600 !important;
 }
 html[${MODE_ATTR}] li input[type="checkbox"] {
+  font-size: inherit !important;
+  vertical-align: -0.14em !important;
   accent-color: var(--ff-accent) !important;
 }
 `);
   }
 
-  if (prefs.proseLayering && prefs.xhighlightTrial) {
+  const xhlScope = ':is([data-testid="assistant-message"], [data-testid="fanframe-rich-message"]) .enrm-text';
+  const xhlSafe =
+    ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
+  const prose = `html[${PROSE_MODE_ATTR}] [data-testid="agent-chat-scroll"] ${xhlScope}`;
+  if (prefs.proseLayering || prefs.xhighlightTrial) {
+    // Auto follows the host surface, but its inline paragraph color can still be cold blue.
+    parts.push(`
+html[${PROSE_MODE_ATTR}="light"]:not([${BG_ATTR}]) [data-testid="agent-chat-scroll"] ${xhlScope} :is(p, li, dt, dd, td):not(blockquote *, pre *, button *)${xhlSafe} {
+  color: var(--ff-prose-ink) !important;
+}
+`);
+  }
+  if (prefs.markdownPalette || (prefs.xhighlightTrial && prefs.xhighlightBlockHierarchy)) {
+    const textLink = `${prose} a:any-link:not(:where(button, [role="button"], [role="doc-noteref"], sup > a, :has(> :is(img, code):only-child)))${xhlSafe}`;
+    const codeLink = `${prose} a:any-link:has(> code:only-child):not(:where(button, [role="button"]))${xhlSafe}`;
+    const inlineText = `html[${PROSE_MODE_ATTR}] :is(.enrm-text, .pw-bc-rich, [id="paseo-watch-project-thread"])`;
+    const inlineSafe =
+      ':not(:where([data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
+    parts.push(`
+/* Mirror xHighLight's inline code/kbd baseline and block padding across default prose, admonitions, and Watch cards. */
+${inlineText} code:not(pre *, button *, [role="button"] *)${inlineSafe} {
+  vertical-align: .18em !important;
+  padding-block: .02em .18em !important;
+}
+${inlineText} kbd:not(pre *, button *, [role="button"] *)${inlineSafe} {
+  vertical-align: .11em !important;
+  padding-block: .14em .12em !important;
+}
+${textLink} {
+  text-decoration-line: underline !important;
+  text-underline-offset: .22em !important;
+  text-decoration-thickness: 1px !important;
+  text-decoration-color: var(--xhl-link-line, color-mix(in srgb, currentColor 76%, transparent)) !important;
+}
+${textLink}:is(:hover, :focus) {
+  text-decoration-color: currentColor !important;
+}
+${codeLink} {
+  text-decoration-line: none !important;
+}
+${codeLink}:is(:hover, :focus) > code {
+  border-color: currentColor !important;
+}
+`);
+  }
+
+  if (prefs.xhighlightTrial) {
     const xhlRoot = '[data-testid="agent-chat-scroll"][data-xhl-theme]';
-    const xhlScope = ':is([data-testid="assistant-message"], [data-testid="fanframe-rich-message"]) .enrm-text';
     const xhlReply = `${xhlRoot} ${xhlScope}`;
-    const xhlSafe =
-      ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
     parts.push(`
 /* Bridge xHighLight v2.4 Scheme E semantic palette, live OKLCH hue/chroma transform (zero rescan), unified sans + Kaiti quote accent, zero tracking, script-aware leading, NightGarden diamond rule motifs (left rail limited to blockquotes), constant-lightness OKLCH numberBleed halo, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
 html[${PROSE_MODE_ATTR}],
 ${xhlRoot} {
   --xhl-ink: var(--ff-prose-ink);
   --xhl-surface: var(--ff-prose-bg);
-  --xhl-step: var(--ff-tier-mid);
-  --xhl-dim: var(--ff-tier-soft);
-  --xhl-step-ink: var(--ff-tier-mid);
-  --xhl-dim-ink: var(--ff-tier-soft);
-  --xhl-mid: var(--ff-tier-mid);
-  --xhl-soft: var(--ff-tier-soft);
   --xhl-rule: var(--ff-prose-rule);
   --xhl-line-strong: color-mix(in srgb, var(--ff-prose-ink) 29%, transparent);
   --xhl-caption: var(--ff-prose-muted);
@@ -1396,6 +1392,9 @@ ${xhlRoot} {
   --xhl-row-alt: color-mix(in srgb, var(--ff-prose-ink) 2.6%, transparent);
 }
 html[${PROSE_MODE_ATTR}] ${xhlRoot} {
+  /* The paragraph cycle and number halo must use the reader's actual ink steps. */
+  --ff-tier-mid: var(--xhl-step-ink);
+  --ff-tier-soft: var(--xhl-dim-ink);
   --ff-md-h1: var(--xhl-h1);
   --ff-md-h1-border: var(--xhl-rule, var(--xhl-rule-ink));
   --ff-md-h2: var(--xhl-h2);
@@ -1415,6 +1414,18 @@ html[${PROSE_MODE_ATTR}] ${xhlRoot} {
   --ff-md-ul-marker: var(--xhl-marker-ink);
   --ff-md-ol-marker: var(--xhl-marker-ink);
   --ff-ink-blue: var(--xhl-link-ink);
+}
+html[${PROSE_MODE_ATTR}] ${xhlRoot}:is([data-xhl-rhythm="three-stop"], [data-xhl-rhythm="two-sentence"]) {
+  --ff-tier-mid: var(--xhl-mid-ink);
+  --ff-tier-soft: var(--xhl-soft-ink);
+}
+/* Chromium can drop the hue of #2f271e in a relative OKLCH conversion.
+   Keep the paper ink's 74° hue from xHighLight's palette for both steps. */
+@supports (color: oklch(from black l c h)) {
+  html:is([${BG_ATTR}="paper"], [${BG_ATTR}="parchment"]) ${xhlRoot}[data-xhl-rhythm="adaptive"] {
+    --xhl-step-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d1)) c 74);
+    --xhl-dim-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d2)) c 74);
+  }
 }
 ${xhlRoot}::highlight(paseo-fanframe-cycle-mid) {
   color: var(--ff-tier-mid);
@@ -1501,6 +1512,10 @@ ${xhlRoot}[data-xhl-voice] ${xhlScope} blockquote${xhlSafe},
 ${xhlRoot}[data-xhl-voice] ${xhlScope} blockquote${xhlSafe} p[data-xhl-block],
 ${xhlRoot}[data-xhl-voice="kaiti"] ${xhlScope} :is(q, figcaption)${xhlSafe} {
   font-family: var(--xhl-quote-font) !important;
+}
+/* Keep inline prose descendants inheriting the active xHighLight voice instead of Paseo's universal --paseo-ui-font rule. */
+${xhlRoot} ${xhlScope} :is(p, li, dt, dd, td, th, h1, h2, h3, h4, h5, h6, blockquote, figcaption)${xhlSafe} :is(span, a, strong, b, em, i, del, s, strike, u, mark, sup, sub, small, q, cite, abbr):not(:where(code, code *, kbd, kbd *, pre, pre *, samp, samp *, [data-pmono], [data-pmono] *, [role="math"], [role="math"] *, .katex, .katex *, button, button *, [role="button"], [role="button"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-xhl-ignore], [data-xhl-ignore] *)) {
+  font-family: inherit !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} h1${xhlSafe} {
   position: relative !important;
@@ -1715,10 +1730,11 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li[data-xhl-task], li.task-list-i
   display: none !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(li > input[type="checkbox"], li > span > input[type="checkbox"], li > p > input[type="checkbox"])${xhlSafe} {
+  font-size: inherit !important;
   width: 0.94em !important;
   height: 0.94em !important;
   margin: 0 0.36em 0 -1.3em !important;
-  vertical-align: -0.11em !important;
+  vertical-align: -0.14em !important;
   border-radius: 0 !important;
   accent-color: var(--xhl-bracket, var(--xhl-b)) !important;
 }
@@ -1823,7 +1839,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} [data-paseo-markdown-tag="pre"]::afte
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :not(pre) > code${xhlSafe} {
   font-size: 0.875em !important;
-  padding: 0.1em 0.36em !important;
+  padding-inline: 0.36em !important;
   border: 1px solid ${prefs.markdownPalette ? "var(--ff-md-code-border)" : "var(--xhl-rule, var(--xhl-rule-ink))"} !important;
   ${prefs.markdownPalette ? "" : "background-color: var(--xhl-code-bg, var(--xhl-code-fill)) !important;"}
   border-radius: 0 !important;
@@ -1832,7 +1848,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} kbd${xhlSafe} {
   font-family: var(--xhl-mono, var(--xhl-mono-stack)) !important;
   font-size: 0.83em !important;
   line-height: 1 !important;
-  padding: 0.13em 0.42em !important;
+  padding-inline: 0.42em !important;
   border-width: 1px 1px 2px !important;
   border-style: solid !important;
   ${prefs.markdownPalette ? "" : "background-color: var(--xhl-code-bg, var(--xhl-code-fill)) !important;\n  border-color: var(--xhl-line-strong) !important;"}
@@ -1863,16 +1879,6 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} mark${xhlSafe} {
   padding: 0.06em 0.28em !important;
   border-radius: 0 !important;
   ${prefs.markdownPalette ? "" : "background-color: var(--xhl-mark-bg, var(--xhl-mark-fill)) !important;\n  color: var(--xhl-mark, var(--xhl-mark-ink)) !important;"}
-}
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} a:any-link:not(:where(button, [role="button"], [role="doc-noteref"], sup > a, :has(> img:only-child)))${xhlSafe} {
-  text-decoration-line: underline !important;
-  text-underline-offset: 0.22em !important;
-  text-decoration-thickness: 1px !important;
-  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent) !important;
-}
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} a:any-link:not(:where(button, [role="button"], [role="doc-noteref"], sup > a, :has(> img:only-child))):is(:hover, :focus-visible)${xhlSafe} {
-  text-decoration-color: currentColor !important;
-  outline: none !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(sup, sub)${xhlSafe} {
   font-size: 0.75em !important;
@@ -1990,10 +1996,14 @@ html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-soft) { color: var(--ff-tier-
   }
 
   if (prefs.sidebarNavGrid) {
-    const nav = `html[${MODE_ATTR}] ${SIDEBAR_NAV_SCROLL}`;
+    const navScroll = `html[${MODE_ATTR}] ${SIDEBAR_NAV_SCROLL}`;
+    const navPlugins = `html[${MODE_ATTR}] ${SIDEBAR_PLUGINS_GROUP}`;
+    const nav = `html[${MODE_ATTR}] :is(${SIDEBAR_NAV_SCROLL}, ${SIDEBAR_PLUGINS_GROUP})`;
     parts.push(`
-/* Only the scrolling menu owns a grid. The desktop title bar is a separate flex row. */
-${nav} [data-ff-sidebar-nav-grid="true"] {
+/* Wide sidebar renders plugin rows in sidebar-nav-scroll; compact/mobile renders them in
+   sidebar-plugins (inside PhonePluginsGroup, which already owns 8px horizontal padding).
+   The desktop title bar stays a separate flex row. */
+${navScroll} [data-ff-sidebar-nav-grid="true"] {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   column-gap: 4px !important;
@@ -2002,12 +2012,28 @@ ${nav} [data-ff-sidebar-nav-grid="true"] {
   padding-right: 8px !important;
   align-items: stretch !important;
 }
-${nav} [data-ff-sidebar-nav-custom="true"] {
+${navPlugins}[data-ff-sidebar-nav-grid="true"] {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  column-gap: 4px !important;
+  row-gap: 2px !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  align-items: stretch !important;
+}
+${navScroll} [data-ff-sidebar-nav-custom="true"] {
   grid-column: 1 / -1 !important;
   min-width: 0 !important;
   width: auto !important;
   margin-left: -8px !important;
   margin-right: -8px !important;
+}
+${navPlugins} [data-ff-sidebar-nav-custom="true"] {
+  grid-column: 1 / -1 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
 }
 ${nav} [data-ff-sidebar-nav-full="true"] {
   grid-column: 1 / -1 !important;
@@ -2056,11 +2082,13 @@ ${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-row="true"] {
   height: 28px !important;
   overflow: hidden !important;
 }
-${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"] {
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"],
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-content="true"] {
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
   justify-content: flex-start !important;
+  flex: 1 1 0% !important;
   min-width: 0 !important;
   width: 100% !important;
   min-height: 28px !important;
@@ -2072,7 +2100,8 @@ ${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"] {
   padding-bottom: 3px !important;
   overflow: hidden !important;
 }
-${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"] svg {
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"] svg,
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-content="true"] svg {
   flex-shrink: 0 !important;
 }
 ${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-label="true"] {
@@ -2083,8 +2112,19 @@ ${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-label="true"] {
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
 }
-${nav} [data-ff-sidebar-nav-cell="true"] :is([data-testid="sidebar-search"],[data-testid="sidebar-global-new-workspace"]) + * {
+${nav} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-content="true"] + * {
+  flex-shrink: 0 !important;
+  padding-right: 4px !important;
+}
+${nav} [data-ff-sidebar-nav-cell="true"] :is([data-testid="sidebar-search"],[data-testid="sidebar-global-new-workspace"]):not([data-ff-sidebar-nav-press="true"]) + *,
+${nav} [data-ff-sidebar-nav-cell="true"] :is([data-testid="sidebar-search"],[data-testid="sidebar-global-new-workspace"])[data-ff-sidebar-nav-press="true"] ~ [data-ff-sidebar-nav-content="true"] + * {
   display: none !important;
+}
+${navPlugins} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-row="true"],
+${navPlugins} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-btn="true"],
+${navPlugins} [data-ff-sidebar-nav-cell="true"] [data-ff-sidebar-nav-content="true"] {
+  min-height: 36px !important;
+  height: 36px !important;
 }
 `);
   }
@@ -2446,6 +2486,33 @@ function buildLargeProseChunks(text: string): Array<[number, number]> {
     }
   }
   return merged;
+}
+
+export function readerOptions(prefs: FanframePrefs): import("./vendor/xhighlight").Options {
+  return {
+    preset: prefs.xhighlightPreset,
+    anchors: prefs.xhighlightAnchors,
+    numberBleed: {
+      enabled: prefs.xhighlightNumberBleed,
+      radius: prefs.xhighlightNumberBleedRadius,
+      strength: prefs.xhighlightNumberBleedStrength,
+    },
+    chromaScale: prefs.xhighlightChromaScale,
+    hueShift: prefs.xhighlightHueShift,
+    hueMirror: prefs.xhighlightHueMirror,
+    scale: prefs.xhighlightScale,
+    voice: prefs.xhighlightVoice,
+    structure: "off",
+    comfort: {
+      type: true,
+      hierarchy: prefs.xhighlightBlockHierarchy,
+      dividers: prefs.xhighlightDividers,
+      cues: prefs.xhighlightCues,
+      lamp: prefs.xhighlightLamp,
+      groups: false,
+      flow: false,
+    },
+  };
 }
 
 // Only Markdown blocks in assistant replies opt in. The React renderer owns
@@ -2898,28 +2965,7 @@ function mountChatReader(): () => void {
       fallback: false,
       theme: theme(),
       watchAttributes: ["data-paseo-markdown-tag", "data-paseo-markdown-ignore", "data-testid"],
-      preset: activePrefs.xhighlightPreset,
-      anchors: activePrefs.xhighlightAnchors,
-      numberBleed: {
-        enabled: activePrefs.xhighlightNumberBleed,
-        radius: activePrefs.xhighlightNumberBleedRadius,
-        strength: activePrefs.xhighlightNumberBleedStrength,
-      },
-      chromaScale: activePrefs.xhighlightChromaScale,
-      hueShift: activePrefs.xhighlightHueShift,
-      hueMirror: activePrefs.xhighlightHueMirror,
-      scale: activePrefs.xhighlightScale,
-      voice: activePrefs.xhighlightVoice,
-      structure: "off",
-      comfort: {
-        type: true,
-        hierarchy: activePrefs.xhighlightBlockHierarchy,
-        dividers: activePrefs.xhighlightDividers,
-        cues: activePrefs.xhighlightCues,
-        lamp: activePrefs.xhighlightLamp,
-        groups: false,
-        flow: false,
-      },
+      ...readerOptions(activePrefs),
     });
     const onScroll = () => scheduleCycle(false, scroll);
     scroll.addEventListener("scroll", onScroll, { passive: true });
@@ -3155,8 +3201,9 @@ function applyWebEnhancements(): void {
   colorSchemeMedia?.addEventListener?.("change", scheduleSyncMode);
   window.addEventListener("focus", scheduleSyncMode);
 
-  const stopProse = !activePrefs.proseLayering ? () => {}
-    : activePrefs.xhighlightTrial ? mountChatReader() : mountProseLayer();
+  // The retired preference only controls classic highlighting for existing profiles.
+  const stopProse = activePrefs.xhighlightTrial ? mountChatReader()
+    : activePrefs.proseLayering ? mountProseLayer() : () => {};
   const stopMotion = activePrefs.smoothMotion ? mountFanframeMotion() : () => {};
 
   // Keep the scroll-to-bottom button's right edge aligned with the composer box.
@@ -3540,7 +3587,7 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 20;
+const FANFRAME_WEB_SINGLETON_VERSION = 30;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();
@@ -3833,6 +3880,8 @@ function mountSquareSpinners(): () => void {
 }
 
 const SIDEBAR_NAV_SCROLL = '[data-testid="sidebar-nav-scroll"]';
+const SIDEBAR_PLUGINS_GROUP = '[data-testid="sidebar-plugins"]';
+const SIDEBAR_NAV_ROOT = `${SIDEBAR_NAV_SCROLL},${SIDEBAR_PLUGINS_GROUP}`;
 const SIDEBAR_NAV_ATTRS = [
   "data-ff-sidebar-nav-grid",
   "data-ff-sidebar-nav-custom",
@@ -3841,6 +3890,8 @@ const SIDEBAR_NAV_ATTRS = [
   "data-ff-sidebar-nav-pad",
   "data-ff-sidebar-nav-row",
   "data-ff-sidebar-nav-btn",
+  "data-ff-sidebar-nav-press",
+  "data-ff-sidebar-nav-content",
   "data-ff-sidebar-nav-label",
 ] as const;
 
@@ -3888,22 +3939,103 @@ function mountSidebarNavGrid(): () => void {
     return null;
   };
 
+  // 0.21.5 renders sidebar rows through PressRow: the role=button is an
+  // absolute-fill press layer beside the icon/label content instead of wrapping it.
+  const hasOwnText = (el: DomElement): boolean => {
+    for (let node = el.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === 3 && ((node as DomText).data ?? "").trim().length > 0) return true;
+    }
+    return false;
+  };
+
+  const findLabelLeaf = (root: DomElement): DomElement | null => {
+    let leaf: DomElement | null = null;
+    const walk = (el: DomElement) => {
+      if (leaf || !el.children) return;
+      for (const child of el.children) {
+        if (leaf) return;
+        if (child.matches("svg")) continue;
+        if ((child.textContent ?? "").trim().length === 0) continue;
+        if (hasOwnText(child)) {
+          leaf = child;
+          return;
+        }
+        walk(child);
+      }
+    };
+    walk(root);
+    return leaf;
+  };
+
+  type NavRow = {
+    rowEl: DomElement;
+    itemEl: DomElement;
+    contentEl: DomElement | null;
+    labelEl: DomElement | null;
+  };
+
+  const resolveNavRow = (btn: DomElement): NavRow | null => {
+    const rowEl = btn.parentElement;
+    const itemEl = rowEl?.parentElement ?? null;
+    if (!rowEl || !itemEl) return null;
+    const labelInBtn = findLabelChild(btn);
+    if (labelInBtn) return { rowEl, itemEl, contentEl: null, labelEl: labelInBtn };
+    // PressRow model: the button itself is empty and absolute-fill; the label
+    // lives in the sibling content View before the trailing slot.
+    if (btn.querySelector("svg") || (btn.textContent ?? "").trim().length > 0) return null;
+    if (window.getComputedStyle?.(btn)?.position !== "absolute") return null;
+    let contentEl: DomElement | null = null;
+    for (const sibling of Array.from(rowEl.children ?? [])) {
+      if (sibling === btn) continue;
+      if ((sibling.textContent ?? "").trim().length === 0) continue;
+      contentEl = sibling;
+      break;
+    }
+    if (!contentEl) return null;
+    const labelEl = findLabelLeaf(contentEl);
+    if (!labelEl) return null;
+    return { rowEl, itemEl, contentEl, labelEl };
+  };
+
   // In 0.20 each labeled button lives in a row and a padded item. In 0.21
   // the same search/new IDs also occur on standalone, icon-only titlebar buttons.
-  // Stay inside one ScrollView, including when only one built-in row is visible.
-  const findNavRows = (scroll: DomElement): DomElement | null => {
-    for (const btn of scroll.querySelectorAll(STANDARD_NAV_BTN_SELECTOR)) {
-      if (!btn.matches('button,[role="button"]') || !findLabelChild(btn)) continue;
-      const item = btn.parentElement?.parentElement;
-      let group = item?.parentElement;
-      // Mobile wraps the first item next to the close button.
-      if (group?.parentElement?.querySelector(':scope > [data-testid="sidebar-close"]')) {
-        group = group.parentElement.parentElement;
+  // In 0.21.5 wide desktop wraps plugin rows in SidebarRow inside sidebar-nav-scroll,
+  // while compact/mobile renders them directly inside [data-testid="sidebar-plugins"].
+  const findNavRows = (root: DomElement): DomElement | null => {
+    if (root.matches(SIDEBAR_PLUGINS_GROUP)) {
+      for (const btn of root.querySelectorAll(STANDARD_NAV_BTN_SELECTOR)) {
+        if (!btn.matches('button,[role="button"]')) continue;
+        if (resolveNavRow(btn)) return root;
       }
-      while (group && group !== scroll && window.getComputedStyle?.(group)?.display === "contents") {
-        group = group.parentElement;
+      return null;
+    }
+    for (const btn of root.querySelectorAll(STANDARD_NAV_BTN_SELECTOR)) {
+      if (!btn.matches('button,[role="button"]')) continue;
+      const row = resolveNavRow(btn);
+      if (!row || row.itemEl === root) continue;
+      let group: DomElement | null = row.itemEl.parentElement;
+      let extraWrappers = 0;
+      while (group && group !== root) {
+        // Mobile wraps the first item next to the close button.
+        if (group.parentElement?.querySelector(':scope > [data-testid="sidebar-close"]')) {
+          group = group.parentElement.parentElement;
+          continue;
+        }
+        if (window.getComputedStyle?.(group)?.display === "contents") {
+          group = group.parentElement;
+          continue;
+        }
+        if (collectGridItems(group).length >= 2) break;
+        const parent = group.parentElement;
+        if (!parent || parent === root || parent.parentElement === root || extraWrappers >= 2) {
+          break;
+        }
+        group = parent;
+        extraWrappers += 1;
       }
-      if (group && group !== scroll && scroll.contains?.(group)) return group;
+      if (group && group !== root && root.contains?.(group) && collectGridItems(group).length >= 2) {
+        return group;
+      }
     }
     return null;
   };
@@ -3927,8 +4059,8 @@ function mountSidebarNavGrid(): () => void {
       attrs.add(attr);
     };
 
-    for (const scroll of document.body.querySelectorAll(SIDEBAR_NAV_SCROLL)) {
-      const gridEl = findNavRows(scroll);
+    for (const root of document.body.querySelectorAll(SIDEBAR_NAV_ROOT)) {
+      const gridEl = findNavRows(root);
       if (!gridEl) continue;
       const items = collectGridItems(gridEl);
       if (items.length < 2) continue;
@@ -3972,19 +4104,31 @@ function mountSidebarNavGrid(): () => void {
         }
 
         const btn = standardButtons[0]!;
+        const row = resolveNavRow(btn);
+        if (!row) {
+          markActive(item, "data-ff-sidebar-nav-custom");
+          continue;
+        }
         markActive(item, "data-ff-sidebar-nav-cell");
 
-        const rowEl = btn.parentElement;
-        if (rowEl && item.contains?.(rowEl)) {
-          markActive(rowEl, "data-ff-sidebar-nav-row");
-          const padEl = rowEl.parentElement;
-          if (padEl && item.contains?.(padEl) && padEl !== item) {
+        if (item.contains?.(row.rowEl)) {
+          markActive(row.rowEl, "data-ff-sidebar-nav-row");
+          for (
+            let padEl = row.rowEl.parentElement;
+            padEl && padEl !== item && item.contains?.(padEl);
+            padEl = padEl.parentElement
+          ) {
             markActive(padEl, "data-ff-sidebar-nav-pad");
           }
         }
 
-        markActive(btn, "data-ff-sidebar-nav-btn");
-        const labelEl = findLabelChild(btn);
+        if (row.contentEl) {
+          markActive(btn, "data-ff-sidebar-nav-press");
+          markActive(row.contentEl, "data-ff-sidebar-nav-content");
+        } else {
+          markActive(btn, "data-ff-sidebar-nav-btn");
+        }
+        const labelEl = row.labelEl;
         if (labelEl) {
           markActive(labelEl, "data-ff-sidebar-nav-label");
           const labelText = (labelEl.textContent ?? "").trim();
@@ -3998,7 +4142,10 @@ function mountSidebarNavGrid(): () => void {
 
     // Clear stale attributes from elements no longer part of a sidebar nav grid or whose role changed.
     for (const [btn, title] of titledBtns) {
-      if (!nextMarkedAttrs.get(btn)?.has("data-ff-sidebar-nav-btn")) clearTitle(btn, title);
+      const active = nextMarkedAttrs.get(btn);
+      if (!active?.has("data-ff-sidebar-nav-btn") && !active?.has("data-ff-sidebar-nav-press")) {
+        clearTitle(btn, title);
+      }
     }
     for (const el of Array.from(tracked)) {
       const activeAttrs = nextMarkedAttrs.get(el);
@@ -4042,16 +4189,16 @@ function mountSidebarNavGrid(): () => void {
         rec.target.nodeType === 1 ? (rec.target as DomElement) : rec.target.parentElement;
       if (target?.closest(CHAT_SCROLL_SELECTOR)) continue;
       if (rec.type === "attributes") return true;
-      if (target?.closest(SIDEBAR_NAV_SCROLL)) return true;
+      if (target?.closest(SIDEBAR_NAV_ROOT)) return true;
       for (const node of rec.addedNodes) {
         if (node.nodeType !== 1) continue;
         const el = node as DomElement;
-        if (el.matches(SIDEBAR_NAV_SCROLL) || el.querySelector(SIDEBAR_NAV_SCROLL)) return true;
+        if (el.matches(SIDEBAR_NAV_ROOT) || el.querySelector(SIDEBAR_NAV_ROOT)) return true;
       }
       for (const node of rec.removedNodes) {
         if (node.nodeType !== 1) continue;
         const el = node as DomElement;
-        if (tracked.has(el) || el.matches(SIDEBAR_NAV_SCROLL) || el.querySelector(SIDEBAR_NAV_SCROLL)) {
+        if (tracked.has(el) || el.matches(SIDEBAR_NAV_ROOT) || el.querySelector(SIDEBAR_NAV_ROOT)) {
           return true;
         }
       }

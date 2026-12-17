@@ -1,4 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { stageNativeImages, supportsNativeImages, type NativeImageSource } from "./native-images";
 import {
   CROSS_FILE_TIMELINE_KIND,
   CROSS_FILE_TIMELINE_VERSION,
@@ -388,6 +389,8 @@ export function registerCrossFileHandlers(server: PluginServerContext): () => vo
         Promise.all(input.fileIds.map((id) => readStoredFileMeta(id))),
       ]);
 
+      const nativeImages = supportsNativeImages();
+      const images: NativeImageSource[] = [];
       const wireImages: Array<{ data: string; mimeType: string }> = [];
       const wireAttachments: Array<{
         type: "uploaded_file";
@@ -410,18 +413,17 @@ export function registerCrossFileHandlers(server: PluginServerContext): () => vo
           height: meta.height,
           path: filePath,
         };
-        timelineFiles.push(publicMeta);
-
         if (
           meta.kind === "image" &&
           FORWARDABLE_IMAGE_MIMES.has(meta.mimeType.toLowerCase()) &&
-          meta.size <= MAX_IMAGE_WIRE_BYTES
+          (nativeImages || meta.size <= MAX_IMAGE_WIRE_BYTES)
         ) {
+          if (nativeImages) {
+            images.push({ read: () => fsMod.readFile(filePath), mimeType: meta.mimeType, name: meta.name });
+            continue;
+          }
           const bytes = await fsMod.readFile(filePath);
-          wireImages.push({
-            data: bufMod.Buffer.from(bytes).toString("base64"),
-            mimeType: meta.mimeType,
-          });
+          wireImages.push({ data: bufMod.Buffer.from(bytes).toString("base64"), mimeType: meta.mimeType });
         } else {
           wireAttachments.push({
             type: "uploaded_file",
@@ -432,19 +434,23 @@ export function registerCrossFileHandlers(server: PluginServerContext): () => vo
             path: filePath,
           });
         }
+        timelineFiles.push(publicMeta);
       }
 
       const trimmed = input.text.trim();
-      const onlyImages = wireImages.length > 0 && wireAttachments.length === 0;
-      const onlyFiles = wireImages.length === 0 && wireAttachments.length > 0;
+      const hasImages = images.length > 0 || wireImages.length > 0;
+      const onlyImages = hasImages && wireAttachments.length === 0;
+      const onlyFiles = !hasImages && wireAttachments.length > 0;
       const fallbackPrompt = onlyImages ? "[图片]" : onlyFiles ? "[文件]" : "[附件]";
       const effectivePrompt = trimmed.length > 0 ? trimmed : fallbackPrompt;
 
+      if (images.length) wireAttachments.unshift(...await stageNativeImages(images));
       await paseo.agents.ref(input.agentId).send(effectivePrompt, {
         ...(wireImages.length > 0 ? { images: wireImages } : {}),
         ...(wireAttachments.length > 0 ? { attachments: wireAttachments } : {}),
       });
 
+      if (!timelineFiles.length) return { ok: true };
       try {
         await paseo.agents.ref(input.agentId).timeline.append({
           type: "plugin",
