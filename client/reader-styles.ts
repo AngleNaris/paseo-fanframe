@@ -69,19 +69,17 @@ export const readerStyles = `
 .ff-papers input:is(:hover,:focus-visible)::before {transform:scale(.89)}
 .ff-papers input:active::before {transform:scale(.78)}
 .ff-preview article {
-  padding:14px 16px; border:1px solid var(--line);font-size:16px;line-height:1.8;overflow-wrap:anywhere;
-  background-color:var(--xhl-surface);color:var(--xhl-ink);
+  --ff-xhl-base:16px;
+  padding:14px 16px; border:1px solid var(--line);font-size:var(--ff-xhl-base);overflow-wrap:anywhere;
+  background-color:var(--ff-prose-bg);color:var(--ff-prose-ink);
   transition:color var(--quick),background-color var(--quick),border-color var(--quick);
-  --ff-md-h3:var(--xhl-h3); --ff-ink-blue:var(--xhl-link-ink);
-  --ff-md-quote:var(--xhl-quote-ink); --ff-md-quote-bg:var(--xhl-quote-fill);
-  --xhl-div-line:color-mix(in srgb,var(--xhl-ink) 28%,transparent);
-  --xhl-div-dot:color-mix(in srgb,var(--xhl-ink) 56%,transparent);
-  --xhl-orn-fill:var(--xhl-surface);
 }
 .ff-preview :where(h3,p,blockquote) {margin:0}
-.ff-preview :where(p + p,blockquote) {margin-top:10px}
-.ff-preview h3 {color:var(--xhl-h3);font-size:1.15em}
-.ff-preview a {white-space:nowrap;color:var(--xhl-link-ink);text-underline-offset:3px}
+.ff-reader-text h3 {color:var(--ff-md-h3);font:inherit;font-weight:600;margin-bottom:.5em}
+.ff-reader-text a {white-space:nowrap;color:var(--ff-ink-blue);text-underline-offset:.22em}
+.ff-preview .ff-reader-text>h3:first-child {margin-top:0 !important}
+.ff-preview .ff-reader-text>blockquote:last-child {margin-bottom:0 !important}
+.ff-lamp-help {margin-top:8px;font-size:12px;color:var(--muted)}
 .ff-choices {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
 .ff-reader .ff-choices button {font-size:13px;line-height:1.5;min-height:34px;background:var(--paper);border:1px solid var(--line)}
 .ff-reader .ff-preview .ff-choices button {min-height:30px;padding:0 10px;font-weight:400}

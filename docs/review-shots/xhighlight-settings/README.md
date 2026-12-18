@@ -8,7 +8,7 @@
 
 ## Paseo 桌面端
 
-插件重载后进入「设置 → 插件 → FanFrame → 正文阅读」。[当前背景](09-paseo-desktop.jpg)和[临时浅色](10-paseo-light-preview.jpg)均来自正在运行的桌面应用。原有「三档明暗交替」保持选中，预览切回「当前」后返回原工作区。插件状态为 running，日志显示 Plugin ready。
+插件重载后进入「设置 → 插件 → FanFrame → 正文阅读」。在当前背景和临时浅色预览之间切换，原有「三档明暗交替」保持选中，预览切回「当前」后返回原工作区。插件状态为 running，日志显示 Plugin ready。
 
 ## 浏览器实测
 

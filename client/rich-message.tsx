@@ -1853,6 +1853,7 @@ function InlineVizSegmentCard({
       <View
         testID="fanframe-rich-viz-loading"
         style={{
+          borderRadius: 0,
           borderWidth: 1,
           borderColor: c.border,
           backgroundColor: c.surface1,
@@ -1863,6 +1864,7 @@ function InlineVizSegmentCard({
           style={{
             paddingHorizontal: 12,
             paddingVertical: 7,
+            borderRadius: 0,
             backgroundColor: c.surface2,
             borderBottomWidth: 1,
             borderBottomColor: c.border,
@@ -1877,6 +1879,7 @@ function InlineVizSegmentCard({
           style={{
             width: "100%",
             height: 180,
+            borderRadius: 0,
             backgroundColor: c.surface0,
             alignItems: "center",
             justifyContent: "center",
@@ -1892,6 +1895,7 @@ function InlineVizSegmentCard({
     <View
       testID="fanframe-rich-viz"
       style={{
+        borderRadius: 0,
         borderWidth: 1,
         borderColor: c.border,
         backgroundColor: c.surface1,
@@ -1902,6 +1906,7 @@ function InlineVizSegmentCard({
         style={{
           paddingHorizontal: 12,
           paddingVertical: 7,
+          borderRadius: 0,
           backgroundColor: c.surface2,
           borderBottomWidth: 1,
           borderBottomColor: c.border,
@@ -1911,7 +1916,7 @@ function InlineVizSegmentCard({
           {card.title}
         </Text>
       </View>
-      <View ref={hostRef as never} style={{ width: "100%", height, overflow: "hidden" }} />
+      <View ref={hostRef as never} style={{ width: "100%", height, borderRadius: 0, overflow: "hidden" }} />
     </View>
   );
 }

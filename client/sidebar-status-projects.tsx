@@ -571,7 +571,7 @@ function useDevicePrefs() {
 /**
  * Exact Paseo running indicator geometry (14px frame, 12px track + 90deg rotating arc + 6px center dot).
  * - Preserves Paseo's circular 900ms phase-synced spinner when sharpCorners is off or on native mobile.
- * - Automatically picked up by FanFrame's mountSquareSpinners() on web/desktop when sharpCorners is on.
+ * - The web stylesheet targets the frame directly, including rows mounted while hidden.
  */
 const RunningStatusRing = memo(function RunningStatusRing({
   color,
@@ -637,6 +637,7 @@ const RunningStatusRing = memo(function RunningStatusRing({
 
   return (
     <View
+      testID="fanframe-status-ring"
       style={{
         width: 14,
         height: 14,
@@ -662,7 +663,7 @@ const RunningStatusRing = memo(function RunningStatusRing({
           position: "absolute",
           width: 12,
           height: 12,
-          transform: [{ rotate }],
+          transform: cssOrbitActive ? undefined : [{ rotate }],
         }}
       >
         <View

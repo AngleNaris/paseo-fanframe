@@ -1,38 +1,32 @@
-// Supplied wizard x and Almendra Regular outlines (Ana Sanfelippo, SIL OFL 1.1).
-// Fixed outlines keep the letters and their light layers registered offline.
-const letters = [
-  "M 96 85 L 104 77 C 110 78, 116 83, 123 92 C 130 101, 137 109, 144 112 L 148 110 L 142 118 C 135 117, 128 111, 121 101 C 113 91, 106 84, 100 83 L 96 85 Z M 93 118 L 98 112 C 106 107, 115 98, 124 86 C 134 73, 145 59, 152 52 L 163 46 L 155 58 C 146 66, 136 78, 126 91 C 117 103, 108 113, 102 118 L 93 118 Z",
-  "M183.58 71.62L183.86 69.87Q188.13 70.43 194.25 70.43Q200.38 70.43 204.86 69.87L204.86 69.87L205.07 71.55Q201.08 72.53 197.37 72.88L197.37 72.88Q196.46 78.06 196.46 91.15L196.46 91.15L196.46 95.28Q196.46 108.37 197.37 113.55L197.37 113.55Q201.08 113.90 205.07 114.88L205.07 114.88L204.86 116.56Q200.38 116 194.25 116Q188.13 116 183.86 116.56L183.86 116.56L183.58 114.81Q186.73 113.83 190.30 113.34L190.30 113.34Q191 106.27 191.07 93.04L191.07 93.04Q185.89 92.55 180.78 92.55Q175.67 92.55 170.49 93.04L170.49 93.04Q170.56 108.02 171.40 113.55L171.40 113.55Q175.11 113.90 179.10 114.88L179.10 114.88L178.89 116.56Q173.71 116 167.66 116Q161.60 116 157.89 116.56L157.89 116.56L157.61 114.81Q160.76 113.83 164.33 113.34L164.33 113.34Q165.10 107.60 165.10 95.28L165.10 95.28L165.10 91.15Q165.10 79.81 164.19 73.09L164.19 73.09Q160.62 72.60 157.47 71.62L157.47 71.62L157.75 69.87Q161.46 70.43 167.51 70.43Q173.57 70.43 178.75 69.87L178.75 69.87L178.96 71.55Q174.97 72.53 171.26 72.88L171.26 72.88Q170.63 77.01 170.49 89.26L170.49 89.26Q175.81 89.96 181.06 89.96Q186.31 89.96 191.07 89.33L191.07 89.33Q191 80.09 190.30 73.09L190.30 73.09Q186.73 72.60 183.58 71.62L183.58 71.62Z",
-  "M220.26 96.82L220.26 96.82L220.26 102.70Q220.26 110.26 220.75 113.90L220.75 113.90Q222.71 114.32 225.16 115.23L225.16 115.23L225.02 116.56Q221.10 116 217.60 116Q214.10 116 210.53 116.42L210.53 116.42L210.32 115.09Q212.42 114.18 214.45 113.69L214.45 113.69Q215.08 108.93 215.08 102.70L215.08 102.70L215.08 96.82Q215.08 91.15 214.52 85.48L214.52 85.48Q212.70 84.92 210.74 84.92L210.74 84.92L210.74 83.45Q216.13 83.10 220.68 82.05L220.68 82.05L221.17 82.33Q220.26 87.72 220.26 96.82ZM221.52 72.60L221.52 72.60Q221.03 73.51 219.81 74.91Q218.58 76.31 217.74 76.87L217.74 76.87Q216.90 76.31 215.68 74.91Q214.45 73.51 213.96 72.60L213.96 72.60Q214.38 71.76 215.57 70.67Q216.76 69.59 217.74 69.10L217.74 69.10Q218.65 69.66 219.84 70.75Q221.03 71.83 221.52 72.60Z",
-  "M232.16 103.05L232.16 103.05Q232.16 95.91 235.94 90.06Q239.72 84.22 246.23 82.05L246.23 82.05Q250.92 82.05 256.03 83.52L256.03 83.52Q259.11 82.89 261.42 82.19L261.42 82.19L261.77 83.45Q260.44 84.50 258.48 85.48L258.48 85.48Q257.57 93.95 257.57 103.50Q257.57 113.06 258.06 118.38L258.06 118.38Q256.52 122.23 252.25 125.97Q247.98 129.72 243.78 131.05L243.78 131.05Q237.27 131.05 231.32 128.88L231.32 128.88L231.32 127.55Q232.65 122.86 239.16 115.86L239.16 115.86L239.16 115.58Q235.94 114.67 234.05 110.86Q232.16 107.04 232.16 103.05ZM237.76 99.97L237.76 99.97Q237.76 103.26 238.99 106.76Q240.21 110.26 242.49 110.26Q244.76 110.26 248.16 106.58Q251.55 102.91 252.67 100.18L252.67 100.18Q252.67 91.01 252.18 88.07L252.18 88.07Q248.47 86.39 245.11 86.39Q241.75 86.39 239.86 88.07L239.86 88.07Q237.76 93.18 237.76 99.97ZM245.46 126.71L245.46 126.71Q248.54 126.71 250.29 125.03L250.29 125.03Q251.90 120.83 252.29 116.91Q252.67 112.99 252.67 104.10L252.67 104.10L252.39 104.03Q250.50 108.02 245.53 112.36L245.53 112.36Q243.57 114.04 241.75 115.86L241.75 115.86Q237.34 120.27 236.85 124.75L236.85 124.75Q240.70 126.71 245.46 126.71Z",
-  "M292.01 95.63L292.01 95.63Q292.01 87.79 288.79 87.79L288.79 87.79Q286.06 87.79 282.35 91.22Q278.64 94.65 277.38 97.59L277.38 97.59Q277.38 107.74 278.15 113.90L278.15 113.90Q280.04 114.32 282.56 115.23L282.56 115.23L282.42 116.56Q278.50 116 275 116Q271.50 116 267.93 116.42L267.93 116.42L267.72 115.09Q269.82 114.18 271.85 113.69L271.85 113.69Q272.48 108.93 272.48 102.70L272.48 102.70L272.48 89.68Q272.48 71.27 270.80 64.62L270.80 64.62L272.27 64.20Q272.90 66.44 273.88 67.91L273.88 67.91Q277.73 67.28 281.37 66.23L281.37 66.23L281.72 67.49Q280.39 68.54 278.43 69.52L278.43 69.52Q277.38 75.26 277.38 93.25L277.38 93.25L277.66 93.32Q280.04 90.03 283.86 86.56Q287.67 83.10 290.75 82.05L290.75 82.05Q295.02 82.05 296.28 85.90L296.28 85.90Q297.12 88.63 297.12 92.62L297.12 92.62Q297.12 93.25 297.12 94.02L297.12 94.02L296.77 113.69Q298.45 114.25 300.55 114.25L300.55 114.25L300.55 115.72Q296.07 115.93 291.10 117.05L291.10 117.05L290.61 116.77Q291.73 109.98 291.94 97.17L291.94 97.17Q292.01 96.47 292.01 95.63Z",
-  "M337.79 115.37L337.37 116.77Q330.37 116 321.38 116Q312.38 116 306.15 116.70L306.15 116.70L305.87 114.95Q308.60 114.04 312.59 113.34L312.59 113.34Q313.36 107.60 313.36 95.28L313.36 95.28L313.36 91.15Q313.36 78.90 312.59 73.09L312.59 73.09Q309.02 72.60 305.87 71.62L305.87 71.62L306.15 69.87Q309.86 70.43 315.91 70.43Q321.97 70.43 327.15 69.87L327.15 69.87L327.36 71.55Q323.16 72.53 319.66 72.88L319.66 72.88Q318.75 79.04 318.75 93.46Q318.75 107.88 319.45 113.06L319.45 113.06Q321.76 113.41 325.68 113.41Q329.60 113.41 332.40 112.15L332.40 112.15Q333.24 109.56 333.73 104.31L333.73 104.31L335.48 104.31Q335.76 111.73 337.79 115.37L337.79 115.37Z",
-  "M351.02 96.82L351.02 96.82L351.02 102.70Q351.02 110.26 351.51 113.90L351.51 113.90Q353.47 114.32 355.92 115.23L355.92 115.23L355.78 116.56Q351.86 116 348.36 116Q344.86 116 341.29 116.42L341.29 116.42L341.08 115.09Q343.18 114.18 345.21 113.69L345.21 113.69Q345.84 108.93 345.84 102.70L345.84 102.70L345.84 96.82Q345.84 91.15 345.28 85.48L345.28 85.48Q343.46 84.92 341.50 84.92L341.50 84.92L341.50 83.45Q346.89 83.10 351.44 82.05L351.44 82.05L351.93 82.33Q351.02 87.72 351.02 96.82ZM352.28 72.60L352.28 72.60Q351.79 73.51 350.56 74.91Q349.34 76.31 348.50 76.87L348.50 76.87Q347.66 76.31 346.43 74.91Q345.21 73.51 344.72 72.60L344.72 72.60Q345.14 71.76 346.33 70.67Q347.52 69.59 348.50 69.10L348.50 69.10Q349.41 69.66 350.60 70.75Q351.79 71.83 352.28 72.60Z",
-  "M362.92 103.05L362.92 103.05Q362.92 95.91 366.70 90.06Q370.48 84.22 376.99 82.05L376.99 82.05Q381.68 82.05 386.79 83.52L386.79 83.52Q389.87 82.89 392.18 82.19L392.18 82.19L392.53 83.45Q391.20 84.50 389.24 85.48L389.24 85.48Q388.33 93.95 388.33 103.50Q388.33 113.06 388.82 118.38L388.82 118.38Q387.28 122.23 383.01 125.97Q378.74 129.72 374.54 131.05L374.54 131.05Q368.03 131.05 362.08 128.88L362.08 128.88L362.08 127.55Q363.41 122.86 369.92 115.86L369.92 115.86L369.92 115.58Q366.70 114.67 364.81 110.86Q362.92 107.04 362.92 103.05ZM368.52 99.97L368.52 99.97Q368.52 103.26 369.74 106.76Q370.97 110.26 373.24 110.26Q375.52 110.26 378.91 106.58Q382.31 102.91 383.43 100.18L383.43 100.18Q383.43 91.01 382.94 88.07L382.94 88.07Q379.23 86.39 375.87 86.39Q372.51 86.39 370.62 88.07L370.62 88.07Q368.52 93.18 368.52 99.97ZM376.22 126.71L376.22 126.71Q379.30 126.71 381.05 125.03L381.05 125.03Q382.66 120.83 383.04 116.91Q383.43 112.99 383.43 104.10L383.43 104.10L383.15 104.03Q381.26 108.02 376.29 112.36L376.29 112.36Q374.33 114.04 372.51 115.86L372.51 115.86Q368.10 120.27 367.61 124.75L367.61 124.75Q371.46 126.71 376.22 126.71Z",
-  "M422.77 95.63L422.77 95.63Q422.77 87.79 419.55 87.79L419.55 87.79Q416.82 87.79 413.11 91.22Q409.40 94.65 408.14 97.59L408.14 97.59Q408.14 107.74 408.91 113.90L408.91 113.90Q410.80 114.32 413.32 115.23L413.32 115.23L413.18 116.56Q409.26 116 405.76 116Q402.26 116 398.69 116.42L398.69 116.42L398.48 115.09Q400.58 114.18 402.61 113.69L402.61 113.69Q403.24 108.93 403.24 102.70L403.24 102.70L403.24 89.68Q403.24 71.27 401.56 64.62L401.56 64.62L403.03 64.20Q403.66 66.44 404.64 67.91L404.64 67.91Q408.49 67.28 412.13 66.23L412.13 66.23L412.48 67.49Q411.15 68.54 409.19 69.52L409.19 69.52Q408.14 75.26 408.14 93.25L408.14 93.25L408.42 93.32Q410.80 90.03 414.61 86.56Q418.43 83.10 421.51 82.05L421.51 82.05Q425.78 82.05 427.04 85.90L427.04 85.90Q427.88 88.63 427.88 92.62L427.88 92.62Q427.88 93.25 427.88 94.02L427.88 94.02L427.53 113.69Q429.21 114.25 431.31 114.25L431.31 114.25L431.31 115.72Q426.83 115.93 421.86 117.05L421.86 117.05L421.37 116.77Q422.49 109.98 422.70 97.17L422.70 97.17Q422.77 96.47 422.77 95.63Z",
-  "M447.06 102.35L447.06 102.35Q447.06 112.01 449.16 112.01L449.16 112.01Q453.01 112.01 457.14 108.30L457.14 108.30L457.84 109Q453.78 114.67 447.97 117.05L447.97 117.05Q443.98 117.05 442.86 113.41L442.86 113.41Q441.88 110.33 441.88 102.77L441.88 102.77Q441.88 101.44 441.88 99.90L441.88 99.90L442.16 85.97L438.38 85.97L438.24 85.83Q438.24 84.71 438.45 84.29L438.45 84.29Q444.33 80.44 446.15 76.31L446.15 76.31Q446.99 76.10 448.11 76.10L448.11 76.10L448.39 76.24Q447.69 80.44 447.55 83.03L447.55 83.03L457.35 82.68L457.63 82.96Q457.14 84.22 456.72 86.25L456.72 86.25Q453.15 86.04 447.34 86.04L447.34 86.04L447.06 99.90Q447.06 101.16 447.06 102.35Z"
-];
-const colors = ["#fde68a","#7dd3fc","#d8b4fe","#a5b4fc","#fdba74"];
+// Port of the supplied Arcane Wizard Logo. Keep SVG, glyph metrics and sparks
+// in the same 540 × 180 coordinate system, even at small switch sizes.
+import { almendra } from "./wordmark-font.js";
+
 let serial = 0;
 
 export function mountWordmark(host) {
+  const document = host.ownerDocument;
+  const view = document.defaultView;
   const id = "xhl-mark-" + ++serial;
-  const view = host.ownerDocument.defaultView;
-  const motion = view.matchMedia("(prefers-reduced-motion: reduce)");
   host.innerHTML = `
     <style>
-      @keyframes xhl-breathe { 0%,45%,100% {opacity:0} 61% {opacity:.86} }
-      .xhl-symbol {display:block; position:relative; width:100%; aspect-ratio:400/116}
+      @font-face {font-family:Almendra;font-weight:400;font-display:swap;src:url(data:font/woff2;base64,${almendra}) format("woff2")}
+      .xhl-symbol {display:block;position:relative;width:100%;aspect-ratio:3;cursor:pointer;user-select:none}
       .xhl-symbol svg,.xhl-symbol canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-      .xhl-symbol[data-live] .xhl-lit {animation:xhl-breathe 8s ease-in-out infinite}
-      .xhl-symbol .xhl-prism {opacity:0;transition:opacity .45s}
-      .xhl-symbol[data-live]:hover .xhl-prism {opacity:.96}
-      @media(prefers-reduced-motion:reduce){.xhl-symbol .xhl-prism{transition:none}}
     </style>
     <span class="xhl-symbol" aria-hidden="true">
-      <svg viewBox="74 32 400 116" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="${id}-wordGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 180" aria-label="xHighLight">
+      <defs>
+        <!-- 重调后的专属巫师 x：字重收细匹配 Almendra 400，右上角拉长延伸凌空挑出 -->
+        <g id="${id}-wizardX">
+          <!-- 主捺：与 Almendra 400 一致的纤细笔锋 + 锐利斜切衬线 -->
+          <path d="M 96 85 L 104 77 C 110 78, 116 83, 123 92 C 130 101, 137 109, 144 112 L 148 110 L 142 118 C 135 117, 128 111, 121 101 C 113 91, 106 84, 100 83 L 96 85 Z"/>
+          <!-- 细斜挑：左下哥特尖足，右上大幅拉长并凌空挑向 (163, 46) -->
+          <path d="M 93 118 L 98 112 C 106 107, 115 98, 124 86 C 134 73, 145 59, 152 52 L 163 46 L 155 58 C 146 66, 136 78, 126 91 C 117 103, 108 113, 102 118 L 93 118 Z"/>
+        </g>
+
+        <!-- 常驻沉静星银底字渐变 -->
+        <linearGradient id="${id}-wordGrad" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="#DCE6F7"/>
           <stop offset="55%" stop-color="#A6B8D6"/>
           <stop offset="100%" stop-color="#6B80A6"/>
@@ -56,62 +50,421 @@ export function mountWordmark(host) {
           <stop offset="79%"  stop-color="#E2E8F0" stop-opacity="0.08"/>
           <stop offset="100%" stop-color="#E2E8F0" stop-opacity="0.06"/>
         </linearGradient>
-          <g id="${id}-word">${letters.map((d,i)=>`<path id="${id}-${i}" d="${d}"/>`).join("")}</g>
-          <filter id="${id}-glow" x="-80%" y="-80%" width="260%" height="260%">
-            <feGaussianBlur stdDeviation="2.6 8"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
-          </filter>
-        </defs>
-        <use href="#${id}-word" fill="url(#${id}-wordGrad)"/>
-        <use href="#${id}-0" fill="url(#${id}-xGrad)"/>
-        ${letters.map((_,i)=>`<use class="xhl-lit" href="#${id}-${i}" opacity="0" fill="${colors[i%5]}"
-          style="animation-delay:-${(i*3.1).toFixed(1)}s" filter="url(#${id}-glow)"/>`).join("")}
-        <g class="xhl-prism">
-          <use href="#${id}-word" x="-1.3" opacity=".22" fill="#bae6fd"/>
-          <use href="#${id}-word" x="1.3" opacity=".20" fill="#fde6c4"/>
-          <use href="#${id}-word" fill="url(#${id}-prismGrad)" filter="url(#${id}-glow)"/>
+
+        <!-- 偏竖长的神秘魔法光晕 -->
+        <filter id="${id}-mysticGlow" filterUnits="userSpaceOnUse" x="0" y="0" width="540" height="180">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2.6 13.5" result="tallAura"/>
+          <feColorMatrix in="tallAura" type="matrix"
+            values="1 0 0 0 0
+                    0 1 0 0 0
+                    0 0 1 0 0
+                    0 0 0 0.88 0" result="softTallAura"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="1.4 3.8" result="coreAura"/>
+          <feMerge>
+            <feMergeNode in="softTallAura"/>
+            <feMergeNode in="coreAura"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+
+        <!-- Hover 棱镜光专属竖向晶透光晕 -->
+        <filter id="${id}-prismGlow" filterUnits="userSpaceOnUse" x="0" y="0" width="540" height="180">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2.0 10.5" result="pTall"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="1.0 2.6" result="pCore"/>
+          <feMerge>
+            <feMergeNode in="pTall"/>
+            <feMergeNode in="pCore"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+      </defs>
+
+      <!-- A. 常驻沉静底字层（统一字重 400） -->
+      <use id="${id}-baseX" href="#${id}-wizardX" fill="url(#${id}-xGrad)"/>
+      <text id="${id}-baseText" x="156" y="116" fill="url(#${id}-wordGrad)" font-family="'Almendra', 'Palatino Linotype', 'Book Antiqua', Georgia, serif" font-size="70" font-weight="400" letter-spacing="1.4">HighLight</text>
+
+      <!-- B. 10 个字母各自独立持续呼吸的发光层 -->
+      <g id="${id}-litGroup">
+        <use id="${id}-lit-0" href="#${id}-wizardX" opacity="0" filter="url(#${id}-mysticGlow)"/>
+      </g>
+
+      <!-- C. Hover 光学棱镜散射层 -->
+      <g class="xhl-prism" id="${id}-prismWrap" opacity="0">
+        <g transform="translate(-1.3, 0)" opacity="0.22" fill="#BAE6FD">
+          <use href="#${id}-wizardX"/>
+          <text x="156" y="116" font-family="'Almendra', 'Palatino Linotype', 'Book Antiqua', Georgia, serif" font-size="70" font-weight="400" letter-spacing="1.4">HighLight</text>
         </g>
-      </svg>
-      <canvas width="400" height="116"></canvas>
+        <g transform="translate(1.3, 0)" opacity="0.20" fill="#FDE6C4">
+          <use href="#${id}-wizardX"/>
+          <text x="156" y="116" font-family="'Almendra', 'Palatino Linotype', 'Book Antiqua', Georgia, serif" font-size="70" font-weight="400" letter-spacing="1.4">HighLight</text>
+        </g>
+        <g fill="url(#${id}-prismGrad)" filter="url(#${id}-prismGlow)">
+          <use href="#${id}-wizardX"/>
+          <text x="156" y="116" font-family="'Almendra', 'Palatino Linotype', 'Book Antiqua', Georgia, serif" font-size="70" font-weight="400" letter-spacing="1.4">HighLight</text>
+        </g>
+      </g>
+    </svg>
+    <canvas></canvas>
     </span>`;
   const mark = host.querySelector(".xhl-symbol");
-  const prism = mark.querySelector('[id$="-prismGrad"]');
-  const ctx = mark.querySelector("canvas").getContext("2d");
-  const sparks = Array.from({length:18},()=>[24+Math.random()*350,52+Math.random()*38,Math.random()]);
-  let visible = false, frame = 0, last = 0;
-  function draw(now) {
-    frame = view.requestAnimationFrame(draw);
-    if (now-last < 33) return;
-    last = now;
-    prism.setAttribute("gradientTransform",`rotate(-24 270 90) translate(${now*.185%400} 0)`);
-    if (!ctx) return;
-    ctx.clearRect(0,0,400,116);
-    for (const [x,y,offset] of sparks) {
-      const t = (now/1350+offset)%1;
-      ctx.globalAlpha = Math.sin(Math.PI*t);
-      ctx.fillStyle = "#fff4d9";
-      ctx.fillRect(x+8*t,y-48*t,1.8,2.6);
+  const target = host.closest('[role="switch"]') || mark;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const canvas = mark.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const layer = name => mark.querySelector(`#${id}-${name}`);
+  const baseText = layer('baseText');
+  const litGroup = layer('litGroup');
+  const litX = layer('lit-0');
+  const prismWrap = layer('prismWrap');
+  const prismGrad = layer('prismGrad');
+
+  const W = 540;
+  const H = 180;
+  const dpr = Math.min(view.devicePixelRatio || 1, 2);
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.scale(dpr, dpr);
+
+  const WORD = 'HighLight';
+  const FONT_FAMILY = "'Almendra', 'Palatino Linotype', 'Book Antiqua', Georgia, serif";
+  const PRISM_PERIOD = 400;
+
+  const RISE_BASE_MS = 1100;
+  const FADE_BASE_MS = 3200;
+
+  const MAGIC_THEMES = [
+    { hex: '#FDE68A', start: [255, 253, 236], end: [245, 158, 11]  }, // 星辉暖金
+    { hex: '#7DD3FC', start: [240, 250, 255], end: [14,  165, 233] }, // 月光冰蓝
+    { hex: '#D8B4FE', start: [250, 245, 255], end: [168, 85,  247] }, // 秘境浅紫
+    { hex: '#A5B4FC', start: [238, 242, 255], end: [99,  102, 241] }, // 极光星靛
+    { hex: '#FDBA74', start: [255, 248, 238], end: [245, 158, 11]  }  // 晨曦琥珀
+  ];
+
+  const PRISM_THEMES = [
+    { start: [255, 255, 255], end: [204, 232, 248] },
+    { start: [255, 255, 255], end: [228, 218, 248] },
+    { start: [255, 255, 255], end: [252, 238, 204] },
+    { start: [255, 255, 255], end: [210, 242, 236] }
+  ];
+
+  // 同步扩展 x 的火花发射范围以涵盖拉长的右上角锋芒
+  const letterStates = [
+    { index: 0, el: litX, box: { x: 94, y: 48, width: 66, height: 70 }, lastThemeIdx: -1, breath: null }
+  ];
+  const sparks = [];
+
+  let isHovered = false;
+  let hoverStrength = 0;
+  let prismOffset = 0;
+  let lastFrameTime = 0;
+  let lastPickedIdx = 0;
+  let nextAwakenAt = 0;
+
+  function buildPerLetterLayers() {
+    for (let i = 0; i < WORD.length; i++) {
+      const pos = baseText.getStartPositionOfChar(i);
+      const ext = baseText.getExtentOfChar(i);
+
+      const el = document.createElementNS(SVG_NS, 'text');
+      el.textContent = WORD[i];
+      el.setAttribute('x', pos.x);
+      el.setAttribute('y', pos.y);
+      el.setAttribute('font-family', FONT_FAMILY);
+      el.setAttribute('font-size', '70');
+      el.setAttribute('font-weight', '400');
+      el.setAttribute('letter-spacing', '1.4');
+      el.setAttribute('opacity', '0');
+      el.setAttribute('filter', `url(#${id}-mysticGlow)`);
+
+      litGroup.appendChild(el);
+      letterStates.push({
+        index: i + 1,
+        el,
+        box: { x: ext.x, y: ext.y, width: ext.width, height: ext.height },
+        lastThemeIdx: -1,
+        breath: null
+      });
     }
   }
-  function sync() {
-    const live = visible && !motion.matches && !host.ownerDocument.hidden;
-    mark.toggleAttribute("data-live",live);
-    view.cancelAnimationFrame(frame);
-    ctx?.clearRect(0,0,400,116);
-    if (live && mark.matches(":hover")) frame = view.requestAnimationFrame(draw);
+
+  function spawnSingleSpark(box, theme) {
+    const sx = box.x + box.width * (0.15 + Math.random() * 0.7);
+    const sy = box.y + box.height * (0.12 + Math.random() * 0.76);
+
+    const baseAngle = -Math.PI / 2 + hoverStrength * 0.22;
+    const angle = baseAngle + (Math.random() - 0.5) * Math.PI * 1.35;
+
+    const lengthFactor = Math.pow(Math.random(), 1.3);
+    const speed = 0.2 + lengthFactor * 0.8;
+    const maxLife = 32 + lengthFactor * 78;
+    const maxTrail = Math.round(3 + lengthFactor * 14);
+
+    const activeTheme = (hoverStrength > 0.45)
+      ? PRISM_THEMES[Math.floor(Math.random() * PRISM_THEMES.length)]
+      : theme;
+
+    sparks.push({
+      x: sx,
+      y: sy,
+      vx: Math.cos(angle) * speed + hoverStrength * 0.07,
+      vy: Math.sin(angle) * speed,
+      drag: 0.983 + lengthFactor * 0.011,
+      turn: (Math.random() - 0.5) * 0.024,
+      lift: -(0.001 + Math.random() * 0.0028),
+      size: 0.4 + Math.random() * 0.48,
+      life: 0,
+      maxLife,
+      maxTrail,
+      theme: activeTheme,
+      trail: [{ x: sx, y: sy }]
+    });
   }
-  const observer = new view.IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();});
+
+  function startBreath(state, now, initialPhase = 0) {
+    let tIdx;
+    do {
+      tIdx = Math.floor(Math.random() * MAGIC_THEMES.length);
+    } while (tIdx === state.lastThemeIdx);
+    state.lastThemeIdx = tIdx;
+
+    const theme = MAGIC_THEMES[tIdx];
+    const riseMs = RISE_BASE_MS + (Math.random() - 0.5) * 320;
+    const fadeMs = FADE_BASE_MS + (Math.random() - 0.5) * 1100;
+    const totalMs = riseMs + fadeMs;
+
+    const startTime = now - initialPhase * totalMs;
+    state.el.setAttribute('fill', theme.hex);
+
+    const alreadyPassedPeak = (initialPhase * totalMs) > (riseMs * 0.8);
+    const sparksLeft = alreadyPassedPeak ? 0 : (2 + Math.floor(Math.random() * 3));
+
+    state.breath = {
+      theme,
+      startTime,
+      riseMs,
+      fadeMs,
+      peakOpacity: 0.84 + Math.random() * 0.12,
+      sparksLeft,
+      nextSparkAt: startTime + riseMs * 0.72
+    };
+  }
+
+  function pickRandomWithGentleRightBias(idleList) {
+    const totalChars = letterStates.length;
+    const weights = idleList.map(s => {
+      const forwardDist = (s.index - lastPickedIdx + totalChars) % totalChars;
+      return (forwardDist >= 1 && forwardDist <= 5) ? 2.1 : 1.0;
+    });
+
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let r = Math.random() * sum;
+    for (let i = 0; i < idleList.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return idleList[i];
+    }
+    return idleList[idleList.length - 1];
+  }
+
+  function prewarmRandomBreathing(now) {
+    const indices = letterStates.map((_, i) => i).sort(() => Math.random() - 0.5);
+    const presetPhases = [0.08, 0.22, 0.38, 0.54, 0.70, 0.85];
+    for (let i = 0; i < presetPhases.length; i++) {
+      startBreath(letterStates[indices[i]], now, presetPhases[i]);
+    }
+    lastPickedIdx = indices[0];
+    nextAwakenAt = now + 450;
+  }
+
+  function loop(now) {
+    const dtSec = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.05) : 0.016;
+    lastFrameTime = now;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+
+    // 1. 平滑更新 Hover 低饱和光学棱镜散射流动
+    const targetHover = isHovered ? 1 : 0;
+    const easeSpeed = isHovered ? 4.0 : 2.6;
+    hoverStrength += (targetHover - hoverStrength) * Math.min(1, dtSec * easeSpeed);
+    if (Math.abs(hoverStrength - targetHover) < 0.002) {
+      hoverStrength = targetHover;
+    }
+
+    if (hoverStrength > 0.002) {
+      prismOffset = (prismOffset + dtSec * 185) % PRISM_PERIOD;
+      prismGrad.setAttribute('gradientTransform', `rotate(-24 270 90) translate(${prismOffset.toFixed(2)} 0)`);
+      prismWrap.setAttribute('opacity', (hoverStrength * 0.96).toFixed(3));
+    } else {
+      prismWrap.setAttribute('opacity', '0');
+    }
+
+    const breathDamp = 1 - hoverStrength * 0.55;
+
+    // 2. 更新所有持续呼吸的字母
+    const idlePool = [];
+
+    for (let i = 0; i < letterStates.length; i++) {
+      const state = letterStates[i];
+      const b = state.breath;
+
+      if (!b) {
+        idlePool.push(state);
+        continue;
+      }
+
+      const dt = now - b.startTime;
+
+      if (b.sparksLeft > 0 && now >= b.nextSparkAt) {
+        spawnSingleSpark(state.box, b.theme);
+        b.sparksLeft--;
+        b.nextSparkAt = now + 90 + Math.random() * 110;
+      }
+
+      if (dt < b.riseMs) {
+        const p = dt / b.riseMs;
+        const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
+        state.el.setAttribute('opacity', (eased * b.peakOpacity * breathDamp).toFixed(3));
+      } else {
+        const fadeDt = dt - b.riseMs;
+        if (fadeDt < b.fadeMs) {
+          const fp = fadeDt / b.fadeMs;
+          const easedOut = 0.5 + 0.5 * Math.cos(Math.PI * fp);
+          state.el.setAttribute('opacity', (easedOut * b.peakOpacity * breathDamp).toFixed(3));
+        } else {
+          state.el.setAttribute('opacity', '0');
+          state.breath = null;
+          idlePool.push(state);
+        }
+      }
+    }
+
+    // 3. 持续真随机接力唤醒
+    if (now >= nextAwakenAt && idlePool.length > 0) {
+      const picked = pickRandomWithGentleRightBias(idlePool);
+      startBreath(picked, now, 0);
+      lastPickedIdx = picked.index;
+      nextAwakenAt = now + 520 + Math.random() * 240;
+    }
+
+    // 4. 更新并绘制极细微火花
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const p = sparks[i];
+      p.life++;
+
+      if (p.life >= p.maxLife) {
+        sparks.splice(i, 1);
+        continue;
+      }
+
+      const cos = Math.cos(p.turn);
+      const sin = Math.sin(p.turn);
+      const nvx = p.vx * cos - p.vy * sin;
+      const nvy = p.vx * sin + p.vy * cos;
+      p.vx = nvx * p.drag;
+      p.vy = nvy * p.drag + p.lift;
+
+      p.x += p.vx;
+      p.y += p.vy;
+
+      p.trail.push({ x: p.x, y: p.y });
+      if (p.trail.length > p.maxTrail) {
+        p.trail.shift();
+      }
+
+      const t = p.life / p.maxLife;
+      const alpha = t < 0.14
+        ? t / 0.14
+        : Math.pow(1 - (t - 0.14) / 0.86, 1.55);
+
+      const sC = p.theme.start;
+      const eC = p.theme.end;
+      const r = Math.round(sC[0] + (eC[0] - sC[0]) * t);
+      const g = Math.round(sC[1] + (eC[1] - sC[1]) * t);
+      const b = Math.round(sC[2] + (eC[2] - sC[2]) * t);
+
+      if (p.trail.length > 1) {
+        for (let j = 1; j < p.trail.length; j++) {
+          const seg = j / p.trail.length;
+          const prev = p.trail[j - 1];
+          const curr = p.trail[j];
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha * seg * 0.55})`;
+          ctx.lineWidth = p.size * seg * 1.1;
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(curr.x, curr.y);
+          ctx.stroke();
+        }
+      }
+
+      const haloR = p.size * 2.5;
+      const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, haloR);
+      glow.addColorStop(0, `rgba(255, 255, 255, ${alpha * 0.95})`);
+      glow.addColorStop(0.4, `rgba(${r}, ${g}, ${b}, ${alpha * 0.52})`);
+      glow.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    frame = view.requestAnimationFrame(loop);
+  }
+
+  // Wait for the actual font and a visible layout before measuring SVG text.
+  const motion = view.matchMedia('(prefers-reduced-motion: reduce)');
+  let visible = false, ready = false, disposed = false, frame = 0;
+  function sync() {
+    if (disposed) return;
+    view.cancelAnimationFrame(frame);
+    const live = visible && ready && !document.hidden && !motion.matches;
+    mark.toggleAttribute('data-live', live);
+    litGroup.style.display = live ? '' : 'none';
+    prismWrap.style.display = live ? '' : 'none';
+    if (!live) {
+      ctx.clearRect(0, 0, W, H);
+      return;
+    }
+    isHovered = target.matches(':hover');
+    frame = view.requestAnimationFrame(() => {
+      if (letterStates.length === 1) {
+        buildPerLetterLayers();
+        const now = view.performance.now();
+        prewarmRandomBreathing(now);
+        lastFrameTime = now;
+      }
+      frame = view.requestAnimationFrame(loop);
+    });
+  }
+  const enter = () => { isHovered = true; };
+  const leave = () => { isHovered = false; };
+  target.addEventListener('mouseenter', enter);
+  target.addEventListener('mouseleave', leave);
+  const observer = new view.IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    sync();
+  });
   observer.observe(mark);
-  motion.addEventListener("change",sync);
-  host.ownerDocument.addEventListener("visibilitychange",sync);
-  mark.addEventListener("mouseenter",sync);
-  mark.addEventListener("mouseleave",sync);
+  motion.addEventListener('change', sync);
+  document.addEventListener('visibilitychange', sync);
+  const init = () => { ready = true; sync(); };
+  // The original serif fallback stack also works if a host blocks font data URLs.
+  if (document.fonts) document.fonts.load('400 70px Almendra', WORD).then(init, init);
+  else init();
+
   return () => {
+    disposed = true;
     observer.disconnect();
     view.cancelAnimationFrame(frame);
-    motion.removeEventListener("change",sync);
-    host.ownerDocument.removeEventListener("visibilitychange",sync);
-    mark.removeEventListener("mouseenter",sync);
-    mark.removeEventListener("mouseleave",sync);
+    motion.removeEventListener('change', sync);
+    document.removeEventListener('visibilitychange', sync);
+    target.removeEventListener('mouseenter', enter);
+    target.removeEventListener('mouseleave', leave);
     host.replaceChildren();
   };
 }

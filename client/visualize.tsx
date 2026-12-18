@@ -61,6 +61,7 @@ export function FanframeVisualizeCard({
     <View
       style={{
         borderWidth: 1,
+        borderRadius: 0,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface1,
         marginVertical: 8,
@@ -70,6 +71,7 @@ export function FanframeVisualizeCard({
         style={{
           paddingHorizontal: 12,
           paddingVertical: 8,
+          borderRadius: 0,
           borderBottomWidth: 1,
           borderBottomColor: theme.colors.border,
           backgroundColor: theme.colors.surface2,
@@ -92,6 +94,7 @@ export function FanframeVisualizeCard({
           style={{
             width: "100%",
             height,
+            borderRadius: 0,
             overflow: "hidden",
           }}
         />

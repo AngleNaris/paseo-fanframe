@@ -1,0 +1,76 @@
+<!-- Deliberately rounded legacy card. The renderer must override these styles. -->
+<style>
+  .summary, .metric, .chart, .tile, .tag, .track, .fill, button, select { border-radius: 18px !important }
+  .summary, .metric, .actions, .key, .row, .caption, label { display:flex; align-items:center; gap:8px }
+  .summary { gap:10px; margin:4px 0 12px }
+  .metric, .chart { background:var(--fanframe-viz-background); border:1px solid var(--fanframe-viz-border); padding:13px }
+  .metric { flex:1; gap:12px }
+  .tile { display:grid; place-items:center; width:36px; height:36px; color:var(--fanframe-viz-highlight); background:color-mix(in srgb,currentColor 12%,transparent) }
+  .caption { justify-content:space-between; margin-bottom:16px }
+  .tag { color:var(--fanframe-viz-highlight); background:color-mix(in srgb,currentColor 12%,transparent); padding:2px 8px; font-size:12px }
+  .key, small, .actions { color:var(--fanframe-viz-muted); font-size:12px }
+  .metric strong { display:block; font-size:22px; line-height:1.2; font-weight:600 }
+  .row { margin:12px 0; font-variant-numeric:tabular-nums; gap:16px }
+  .track { position:relative; flex:1; height:14px; background:var(--fanframe-viz-border) }
+  .track::after { content:""; position:absolute; left:var(--target,75%); top:-3px; bottom:-3px; width:1px; background:var(--fanframe-viz-foreground) }
+  .fill, canvas, .track svg { display:block; height:100%; width:100% }
+  .fill { width:84%; background:var(--fanframe-viz-series-1) }
+  .key { gap:14px; margin-top:18px }
+  .key span::before { content:""; display:inline-block; width:9px; height:9px; margin-right:5px; background:var(--ink); border-radius:50% !important }
+  .actions { flex-wrap:wrap; margin-top:12px; gap:12px }
+  button { margin-left:auto }
+  .actions label { gap:4px }
+  @media (max-width:500px) {
+    .tile { width:26px; height:26px }
+    .metric { padding:10px; gap:7px }
+    .metric strong { font-size:19px }
+    .actions { gap:8px }
+    .actions label:first-child { width:100% }
+    .actions input[type=range] { flex:1 }
+  }
+</style>
+<div class="summary">
+  <div class="metric" style="border-radius:16px !important; flex-grow:1 !important">
+    <span class="tile" style="border-radius:50%"><svg width="20" height="20"><use href="#fanframe-icon-calendar"/></svg></span>
+    <div><small>观测时段</small><strong>21–24 时</strong></div>
+  </div>
+  <div class="metric">
+    <span class="tile"><svg width="20" height="20"><use href="#fanframe-icon-trend-up"/></svg></span>
+    <div><small>有效样本</small><strong>209 份</strong></div>
+  </div>
+</div>
+<section class="chart">
+  <div class="caption"><b>各站采样完成率</b><span class="tag">每站目标 100 份</span></div>
+  <div class="row">北岭<div class="track"><div class="fill"></div></div><span>84%</span></div>
+  <div class="row">西洲<div class="track"><svg><rect width="68%" height="100%" rx="9" ry="7" fill="var(--fanframe-viz-series-2)"/></svg></div><span>68%</span></div>
+  <div class="row">南湾<div class="track"><canvas width="1000" height="28"></canvas></div><span>57%</span></div>
+  <div class="key"><span style="--ink:var(--fanframe-viz-series-1)">HTML</span><span style="--ink:var(--fanframe-viz-series-2)">SVG</span><span style="--ink:var(--fanframe-viz-highlight)">Canvas</span></div>
+</section>
+<div class="actions">
+  <label>目标线<input type="range" value="75"><output>75%</output></label>
+  <label><input type="checkbox" checked>显示数值</label>
+  <select aria-label="排序"><option>降序</option><option>升序</option></select>
+  <button type="button">重绘</button>
+</div>
+<script>
+  const ctx = document.querySelector('canvas').getContext('2d');
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--fanframe-viz-highlight');
+  ctx.roundRect(0,0,570,28,14);
+  ctx.fill();
+  const chart = document.querySelector('.chart');
+  document.querySelector('button').onclick = () => {
+    chart.style.setProperty('border-top-left-radius','13px','important');
+    chart.querySelector('rect').style.setProperty('ry','9px','important');
+    chart.querySelector('.tag').outerHTML = '<span class="tag" style="border-radius:100px!important">已重绘</span>';
+  };
+  document.querySelector('[type=checkbox]').onchange = e => {
+    document.querySelectorAll('.row span').forEach(el => el.style.visibility = e.target.checked ? 'visible' : 'hidden');
+  };
+  document.querySelector('[type=range]').oninput = e => {
+    document.querySelector('output').value = e.target.value + '%';
+    chart.style.setProperty('--target', e.target.value + '%');
+  };
+  document.querySelector('select').onchange = () => {
+    [...chart.querySelectorAll('.row')].reverse().forEach(row => chart.insertBefore(row,chart.querySelector('.key')));
+  };
+</script>

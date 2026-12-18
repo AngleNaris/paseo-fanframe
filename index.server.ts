@@ -111,13 +111,15 @@ const VISUALIZE_SKIP =
   "Skip the card if the user asks for text only or a conflicting format, if the answer is a short lookup, if the data is missing or unreliable, or if the chart would just repeat the answer without helping. Never invent values, units, or sources.";
 const GRAPHICS_FIRST =
   "If a graphic can express it, use the graphic instead of words. Encode trends and relationships with position, shape and color; keep only necessary labels, units, legends and accessible equivalents.";
+const VISUALIZE_GEOMETRY =
+  "Use square corners on cards, bars, tracks, badges, icon tiles and controls. Use zero CSS radii, SVG rect without rx/ry, butt caps, miter joins and Canvas rect/fillRect instead of roundRect. Preserve data circles and curves.";
 const VISUALIZE_GUIDANCE = `${VISUALIZE_WHEN}\n${VISUALIZE_SKIP}\n${GRAPHICS_FIRST}\nFor local media you are already permitted to preview, use the host workflow’s media block when provided. Otherwise use a Markdown code fence with the info string fanframe-media containing JSON {"path":"<absolute-path>","title":"<label>"}.`;
 
 const TOOL_DESCRIPTION =
   "Display a lightweight, self-contained interactive HTML card in the reply. Default to one card for a reliable multi-point trend, distribution, composition, or comparison across groups; no explicit drawing request is needed. Skip short lookups, conflicting formats, unreliable data and redundant charts. Inline CSS/JavaScript, SVG and canvas are supported; external resources, requests and host APIs are not provided. The card renders only after this call succeeds.";
 
 const HTML_PARAM_DESCRIPTION =
-  `Self-contained HTML fragment with inline CSS/JS, up to 256 KiB UTF-8. No Markdown fences or document wrapper. ${GRAPHICS_FIRST} ` +
+  `Self-contained HTML fragment with inline CSS/JS, up to 256 KiB UTF-8. No Markdown fences or document wrapper. ${GRAPHICS_FIRST} ${VISUALIZE_GEOMETRY} ` +
   "Use --fanframe-viz-series-1 (soft amber) and --fanframe-viz-series-2 (mist blue) for comparable series, --fanframe-viz-highlight (teal) for the active mark, and --fanframe-viz-muted / --fanframe-viz-border for axes and guides. " +
   'Built-in stroke icons: <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><use href="#fanframe-icon-sun"/></svg>. ' +
   "Names: sun, cloud, cloud-sun, rain, storm, snow, wind, thermometer, trend-up, trend-down, calendar, clock, info, check, chevron-right. " +

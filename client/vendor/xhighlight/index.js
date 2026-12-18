@@ -12,9 +12,9 @@ var QUOTE = 10;
 var LIMIT = 11;
 var ANCHOR = 13;
 var shades = { three: [BASE, STEP, DIM], hierarchy: [BASE, STEP, DIM], two: [BASE, STEP], off: [BASE] };
-var SPACE = String.raw`[ \t\u00a0\u202f]{0,3}`;
+var SPACE = String.raw`[ \t\u00a0\u202f\u3000]{0,3}`;
 var NUMBER = "(?:[0-9０-９]{1,3}(?:,[0-9０-９]{3})+|[0-9０-９]+)(?:[.．][0-9０-９]+)?(?:[eE][+＋−－-]?[0-9０-９]+)?";
-var UNIT = "(?:次/(?:分钟|秒)|毫秒|微秒|分钟|小时|千瓦时|[万亿千]?(?:元|次|条|字|人|个|台|批|轮|层|章|节|段|行|列|项|步|组|块|包|篇|卷|册|处|点|位|核)|人民币|美元|公里|千米|厘米|公斤|千克|字节|百分点|天|周|秒|倍|帧|分|页|份|米|万|亿|[KMGT]i?B(?:/s)?|[kMGT]?bps|[kMG]?Hz|ms|μs|µs|ns|min|px|rem|em|fps|°C|℃|[％%‰]|km|kg|mg|[smhg])(?:/(?:年|月|天|小时))?";
+var UNIT = "(?:次/(?:分钟|秒)|毫秒|微秒|分钟|小时|千瓦时|[万亿千]?(?:元|次|条|字|人|个|台|批|轮|层|章|节|段|行|列|项|步|组|块|包|篇|卷|册|处|点|位|核|套|种|文件)|人民币|美元|公里|千米|厘米|公斤|千克|字节|百分点|天|周|秒|倍|×|帧|分|页|份|米|万|亿|[KMGT]i?B(?:/s)?|[kMGT]?bps|[kMG]?Hz|ms|μs|µs|ns|min|px|rem|em|fps|°C|℃|[％%‰]|km|kg|mg|[smhg])(?:/(?:年|月|天|小时))?";
 var SIGN = "[+＋−－-]?";
 var CURRENCY = "(?:[$¥￥€]|USD|CNY|RMB)";
 var COMPARATOR = /^(?:不超过|不低于|不高于|不小于|不大于|不得超过|至多|至少|最多|最少|超过|高于|低于|小于|大于|等于|不足|约为|约|[<>!＜＞！][=＝]|[≥≤≈±><＜＞~])/;
@@ -22,9 +22,23 @@ var endpoint = new RegExp("^(" + CURRENCY + SPACE + ")?" + SIGN + NUMBER + "(?:"
 var join = new RegExp("^" + SPACE + "(?:至|到|–|—|~|～|-)" + SPACE);
 var ending = new RegExp("^" + SPACE + "(?:以上|以下|以内|之内)");
 var gap = new RegExp("^" + SPACE);
+var fieldEnd = /(?=$|[\s\0，。；、！？…（）()【】［］《》「」『』“”\[\],;!?：\u4e00-\u9fff]|\.(?![\w.]))/;
+var version = new RegExp(/(?:[vV]\d+(?:\.\d+)*|(?!\d{4}\.\d{1,2}\.\d{1,2}\b)\d+\.\d+\.\d+)/.source + fieldEnd.source);
+var versionStart = new RegExp("^" + version.source);
+var versionLabel = new RegExp("^版本号?" + SPACE + "[:：=]?" + SPACE + "(?=" + version.source + ")");
+var toolList = new RegExp(/^[A-Z][A-Za-z]+(?:[/／][A-Z][A-Za-z]+){2,}/.source + fieldEnd.source);
+var measureUnit = "(?:px|rem|em|%|％|ms|fps|Hz|[KMGT]i?B)";
+var pairedMeasure = new RegExp("(?:" + NUMBER + SPACE + "(?:" + measureUnit + SPACE + ")?[/／]" + SPACE + "){1,7}" + NUMBER + SPACE + measureUnit + fieldEnd.source);
+var measureStart = new RegExp("^" + pairedMeasure.source);
+var units = new RegExp(measureUnit, "g");
+function sameUnits(text) {
+  const found = text.match(units);
+  return found.every((unit) => unit === found[0]);
+}
 var reserved = new RegExp("^(?:" + [
-  /(?:https?:\/\/|www\.|[a-z]:\\|[\w.+-]+@)[^\s，。；！？）》」』”】］\])\x60\0]+/,
-  /(?:RFC|HTTP|Model|Windows|trace[_-]?id|sha(?:-?256)?|commit|hash|版本号?|哈希|端口|错误码)[ \t]{0,3}[:：=]?[ \t]{0,3}[\w.:+-]+/,
+  /(?:https?:\/\/|www\.|[a-z]:[\\/]|[\w.+-]+@)[^\s、，。；！？）》」』”】］\])\x60\0]+/,
+  /(?:[a-z_][\w.-]*)?[\\/][^\s、，,。；;！？）》」』”】］\])\x60\0]+/,
+  /(?:RFC|HTTP|Model|Windows|trace[_-]?id|sha(?:-?256)?(?![a-z])|commit|hash|版本号?|哈希|端口|错误码)[ \t]{0,3}[:：=]?[ \t]{0,3}[\w.:+-]+/,
   /(?:\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日)(?:[ T]\d\d?:\d\d(?::\d\d)?(?:Z|[+-]\d\d:?\d\d)?)?/,
   /\d{1,2}[:：]\d\d(?::\d\d)?(?:Z|[+-]\d\d:?\d\d)?|\d+[/／]\d+/,
   /[vV]?\d+(?:\.\d+){2,}(?:[-+:./][\w.:+/=-]+)?|[vV]\d+(?:\.\d+)*(?:[-+][\w.:+-]+)?/,
@@ -34,7 +48,7 @@ var reserved = new RegExp("^(?:" + [
   /(?:[a-z_][\w.:/=+-]*\d[\w.:/+=-]*)/,
   /(?:e\.g\.|i\.e\.|Dr\.|Mr\.|Mrs\.|(?:[a-z]\.){2,})/
 ].map((pattern) => pattern.source).join("|") + ")", "i");
-var fieldStart = /[0-9０-９A-Za-z_￥€¥$±+＋−－><＜＞!！≤≥≈~约第版哈端错不至最超高低小大等-]/;
+var fieldStart = /[0-9０-９A-Za-z_\\/￥€¥$±+＋−－><＜＞!！≤≥≈~约第版哈端错不至最超高低小大等-]/;
 var qualifier = /^(?:除非|否则|不含|仅限|仅在|仅对|只有|禁止|不得|不能|不可|无需|无须|未通过|未开启|严禁|失败|必须|切勿|并非|并不|不再|不允许|不应|不会|不必|尚未|务必|没有|无法|未能|避免|除外|不计入|以内|不(?!同|过|少|断|仅|止|光|妨|难|休|料|久)|未|无(?!论|妨|疑)|勿|非|(?:unless|except|only if|must not|no more than|not|never|without)\b)/i;
 var conditional = /^(?:除非|否则|仅在|仅限|仅对|不含|只有|不得|严禁|禁止|unless|except|only if|must not)/i;
 var qualifierStart = /[除否不仅只禁得无未严失必切并尚务没避以勿非ueomnw]/i;
@@ -64,7 +78,24 @@ var candidateLimit = 128;
 var hardStop = /[。\n\r\0？；;）)】］\]》」』”\x60]|！(?![=＝])/;
 var mark = /[\p{Mark}\u200d\u{1f3fb}-\u{1f3ff}]/u;
 var graphemes = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh", { granularity: "grapheme" }) : null;
-function entity(s, inside) {
+function entity(s, inside, prose, previous) {
+  if (prose && s[0] === "版") {
+    const label = versionLabel.exec(s);
+    if (label) return { size: label[0].length, role: -1 };
+  }
+  if (prose && /[A-Z]/.test(s[0])) {
+    const list = toolList.exec(s);
+    if (list) return { size: list[0].length, role: -1 };
+  }
+  const boundary = !/[\w.@/\\-]/.test(previous);
+  if (boundary && prose && /[vV\d]/.test(s[0])) {
+    const release = versionStart.exec(s);
+    if (release) return { size: release[0].length, role: VALUE };
+  }
+  if (boundary && /[0-9０-９]/.test(s[0])) {
+    const pair = measureStart.exec(s);
+    if (pair) return { size: pair[0].length, role: sameUnits(pair[0]) ? VALUE : 0 };
+  }
   const id = reserved.exec(s);
   if (id) return { size: id[0].length, role: 0 };
   const ord = /^第/.test(s) ? 1 + gap.exec(s.slice(1))[0].length : 0;
@@ -88,12 +119,15 @@ function entity(s, inside) {
   if (ord && !a[2] && !b?.[2]) return null;
   const suffix = ending.exec(s.slice(size))?.[0];
   if (suffix) size += suffix.length;
-  const badTail = /^(?:[\w０-９\u20e3\ufe0f]|[.．,，:/：／+-][\d０-９])[\w０-９.:：/／+−-]*/.exec(s.slice(size));
+  const badTail = /^(?:[\w０-９\u20e3\ufe0f]|\.[a-zA-Z]|[.．,，:/：／+-][\d０-９])[\w０-９.:：/／+−-]*/.exec(s.slice(size));
   const separated = (b || a)[2] && /[,，]/.test(s[size] || "");
   if (badTail && !separated) return ord ? null : { size: size + badTail[0].length, role: 0 };
   if (mark.test(s.slice(size, size + 1))) return ord ? null : { size, role: 0 };
   if (b && (a[2] && b[2] !== a[2] || a[1] && b[1] && a[1] !== b[1])) return ord ? null : { size, role: 0 };
   const certain = cmp || a[1] || a[2] || b?.[2] || suffix;
+  if (!certain && prose && (!inside || inside === SYMBOL) && boundary && !b && /^[0-9０-９]{1,4}$/.test(s.slice(0, size)) && fieldEnd.test(s.slice(size)) && (size <= 2 || inside || /[\u4e00-\u9fff]/.test(s[size] || ""))) {
+    return { size, role: VALUE };
+  }
   if (!certain && inside && /^[0-9０-９]{1,4}$/.test(s.slice(0, size))) return { size, role: -1 };
   if (!certain || /\d{12}/.test(a[0])) return ord ? null : { size, role: 0 };
   return { size, role: cmp && /[\u4e00-\u9fff]/.test(cmp) ? GUARDED : VALUE };
@@ -115,13 +149,13 @@ var Rhythm = class {
     this.units = this.origin = this.glyphs = 0;
     this.phase = this.clause = 0;
   }
-  write(s, e, role, units) {
+  write(s, e, role, units2) {
     add(this.parts, s, e, role);
-    this.advance(units);
+    this.advance(units2);
   }
-  advance(units) {
-    this.units += units;
-    this.glyphs += units;
+  advance(units2) {
+    this.units += units2;
+    this.glyphs += units2;
     if (this.units - this.origin < 48) return;
     if (this.cuts.length) this.choose(false);
     else if (this.parts.length > 1) this.commit(Infinity);
@@ -203,7 +237,9 @@ var Rhythm = class {
   }
 };
 var Scanner = class _Scanner {
-  constructor({ numbers: numbers2 = "unit", brackets = "full", levels = "three", rhythm, anchors } = {}) {
+  constructor({ numbers: numbers2 = "unit", brackets = "full", levels = "three", rhythm, anchors, prose = false } = {}) {
+    this.prose = prose;
+    this.previous = "";
     this.reference = rhythm === "adaptive-v2";
     this.values = numbers2 !== "off";
     this.symbols = brackets !== "off";
@@ -234,13 +270,14 @@ var Scanner = class _Scanner {
   pendingPair(end) {
     return this.stack.length > 0 && this.stack[0].start < end;
   }
-  write(start, end, role, units, delimiter = false) {
-    if (!this.stack.length) return this.rhythm.write(start, end, role, units);
+  write(start, end, role, units2, delimiter = false) {
+    if (!this.stack.length) return this.rhythm.write(start, end, role, units2);
     const pair = this.stack.at(-1);
     if (this.rhythm.hierarchical && this.full) {
       const top = this.stack[0];
       if (this.guard && top.role === SYMBOL) top.limit = true;
-      add(this.inside, start, end, top.role);
+      const numeric = this.prose && top.role === SYMBOL && (role === VALUE || role === GUARDED);
+      add(this.inside, start, end, numeric ? role : top.role);
       return;
     }
     if (role === BASE || role === -1) {
@@ -260,7 +297,7 @@ var Scanner = class _Scanner {
     this.condition = pair.condition;
     if (this.stack.length) return;
     const unified = this.rhythm.hierarchical && this.full && pair.role === SYMBOL && pair.limit ? LIMIT : 0;
-    for (const [s, e, k] of this.inside) add(this.rhythm.parts, s, e, unified || k);
+    for (const [s, e, k] of this.inside) add(this.rhythm.parts, s, e, k === SYMBOL && unified ? unified : k);
     this.inside.length = 0;
     if (this.reference) this.rhythm.close();
     else this.rhythm.advance(pos + 1 - pair.start);
@@ -401,7 +438,7 @@ var Scanner = class _Scanner {
         }
         if (topic && !this.guard && !this.stack.length && transition.test(probe)) this.rhythm.pause(pos, 1, true);
         if (head) {
-          const item = entity(probe, this.stack.length);
+          const item = entity(probe, this.stack[0]?.role, this.prose, i ? src[i - 1] : this.previous);
           if (item) {
             let { size, role } = item;
             if (size >= candidateLimit - 1 && left >= candidateLimit) {
@@ -460,6 +497,7 @@ var Scanner = class _Scanner {
       }
       i += width;
     }
+    if (i) this.previous = src[i - 1];
     this.cursor += i;
     this.tail = src.slice(i);
     if (final) {
@@ -481,8 +519,15 @@ var PROSE_SENTENCE_ASCII = /[.!?]/;
 var PROSE_CLOSE_QUOTE = /[”’」』）)\]]/;
 var PROSE_SPACE = /\s/;
 var CLASSIC_NUM_RE = /[+\-−＋－]?[0-9０-９]+(?:[,，][0-9０-９]{3}(?![0-9０-９]))*(?:[.．:：/／][0-9０-９]+)*(?:[%％])?/g;
-var SKIP_ID_RE = /\b(?:v|V)\d+(?:\.\d+){1,3}\b|\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,3}(?:\.\d{1,3}){3}\b/g;
-var UNIT_NUM_RE = /(?:[≤≥±≈~<>+\-−＋－]\s*)?[0-9０-９]+(?:,[0-9０-９]{3}(?![0-9０-９]))*(?:[.．][0-9０-９]+)?(?:(?:\s*(?:~|～|→|至)\s*)(?:[≤≥±≈+\-−＋－]\s*)?[0-9０-９]+(?:,[0-9０-９]{3}(?![0-9０-９]))*(?:[.．][0-9０-９]+)?)?(?:\s*(?:ms|s|Hz|kHz|MHz|px|rem|em|KB|MB|GB|TB|%|％|℃|次\/分钟|次|秒|毫秒|分钟|小时|天|元|倍|条|帧|万|亿))?/g;
+var legacyFields = new RegExp([
+  /(?:https?:\/\/|www\.|[\\/](?!分钟))[^\s、，,。；;！？）》」』”】］\])\x60\0]+/.source,
+  /(?:端口|错误码|HTTP|RFC|哈希|trace[_-]?id)\s*[:：=]?\s*[\w.:+-]+/.source,
+  /(?<![\w.@-])/.source + "(?<release>" + version.source + ")",
+  /(?<![\w.@-])/.source + "(?<measure>" + pairedMeasure.source + ")",
+  /\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}:\d\d(?::\d\d)?\b|\b\d+[/／]\d+/.source,
+  /(?<![\w.-])(?:[\w.-]*\.[a-zA-Z][\w.-]*|[vV]?\d+(?:\.\d+){2,}[\w.+:-]*|[a-zA-Z_][\w.-]*\d[\w.-]*)/.source
+].join("|"), "g");
+var UNIT_NUM_RE = /(?:[≤≥±≈~<>+\-−＋－]\s*)?[0-9０-９]+(?:,[0-9０-９]{3}(?![0-9０-９]))*(?:[.．][0-9０-９]+)?(?:(?:\s*(?:~|～|→|至)\s*)(?:[≤≥±≈+\-−＋－]\s*)?[0-9０-９]+(?:,[0-9０-９]{3}(?![0-9０-９]))*(?:[.．][0-9０-９]+)?)?(?:[ \t\u00a0\u202f\u3000]*(?:ms|s|Hz|kHz|MHz|px|rem|em|KB|MB|GB|TB|%|％|℃|次\/分钟|次|秒|毫秒|分钟|小时|天|元|倍|条|个|套|种|文件|×|帧|万|亿))?/g;
 function computeTones(text, opts) {
   const n = text.length;
   const tone = new Uint8Array(n);
@@ -533,10 +578,11 @@ function computeTones(text, opts) {
     }
   } else if (opts.numbers === "unit") {
     const skipMask = new Uint8Array(n);
-    SKIP_ID_RE.lastIndex = 0;
+    legacyFields.lastIndex = 0;
     let s;
-    while ((s = SKIP_ID_RE.exec(text)) !== null) {
-      skipMask.fill(1, s.index, SKIP_ID_RE.lastIndex);
+    while ((s = legacyFields.exec(text)) !== null) {
+      if (s.groups.release || s.groups.measure && sameUnits(s[0])) tone.fill(2, s.index, legacyFields.lastIndex);
+      skipMask.fill(1, s.index, legacyFields.lastIndex);
     }
     UNIT_NUM_RE.lastIndex = 0;
     let m;
@@ -546,7 +592,8 @@ function computeTones(text, opts) {
       const end = UNIT_NUM_RE.lastIndex;
       const prev = start > 0 ? text[start - 1] : "";
       const next = end < n ? text[end] : "";
-      if (/[A-Za-z_]/.test(prev) || /[A-Za-z_]/.test(next)) continue;
+      if (/[A-Za-z_]/.test(prev) || /[A-Za-z_/／\\]/.test(next)) continue;
+      if (next === "." && /[A-Za-z]/.test(text[end + 1] || "")) continue;
       let blocked = false;
       for (let k = start; k < end; k++) {
         if (skipMask[k]) {
@@ -1219,7 +1266,7 @@ var style_default = `@font-face {
 :where([data-xhl-structure="on"] a:any-link:not(h1 *,h2 *,h3 *,h4 *,h5 *,h6 *,button,[role="button"],[data-xhl-ignore],[data-xhl-ignore] *)) {
   color: var(--xhl-link,var(--xhl-link-ink));
 }
-:where([data-xhl-structure="on"] :not(pre) > code:not(a *,button *,[data-xhl-ignore],[data-xhl-ignore] *)) {
+:where([data-xhl-structure="on"] code:not(pre *,a *,button *,[data-xhl-ignore],[data-xhl-ignore] *)) {
   color: var(--xhl-code,var(--xhl-code-ink));
 }
 :where([data-xhl-structure="on"] :is(del,s,strike):not(a *,button *,pre *,code *,[data-xhl-ignore],[data-xhl-ignore] *)) {
@@ -1694,21 +1741,28 @@ th[data-xhl-block][data-xhl-hierarchy] {
   font-size: inherit;
   line-height: inherit;
 }
-:where([data-xhl-hierarchy] :not(pre) > code):not(:where(button *,[role="button"] *,[data-xhl-ignore],[data-xhl-ignore] *)) {
+/* Center the mono cap height ~.35 parent em above the baseline. Keep
+   inline fragments breakable and adjust the painted box independently.
+   The floor prevents small hinted fonts from dropping at fractional DPR. */
+:where([data-xhl-hierarchy] :is(code,samp,kbd)):not(:where(pre *,code *,kbd *,samp *,button *,[role="button"] *,[data-xhl-ignore],[data-xhl-ignore] *)) {
   font-family: var(--xhl-mono,var(--xhl-mono-stack));
   font-size: .875em;
-  padding: .02em .36em .18em;
-  vertical-align: .18em;
+  line-height: 1;
+  vertical-align: .1em;
+  vertical-align: max(1.1px, .4em - .5cap);
+}
+:where([data-xhl-hierarchy] code):not(:where(pre *,code *,kbd *,samp *,button *,[role="button"] *,[data-xhl-ignore],[data-xhl-ignore] *)) {
+  padding: .12em .36em .08em;
   background-color: var(--xhl-code-bg,var(--xhl-code-fill));
   border: 1px solid var(--xhl-rule,var(--xhl-rule-ink));
   border-radius: 0;
 }
-:where([data-xhl-hierarchy] kbd):not(:where(button *,[role="button"] *,[data-xhl-ignore],[data-xhl-ignore] *)) {
-  font-family: var(--xhl-mono,var(--xhl-mono-stack));
+:where([data-xhl-hierarchy] kbd):not(:where(pre *,code *,kbd *,samp *,button *,[role="button"] *,[data-xhl-ignore],[data-xhl-ignore] *)) {
   font-size: .83em;
-  line-height: 1;
-  padding: .14em .42em .12em;
+  /* Compensate for the heavier bottom edge. */
+  padding: .14em .42em .04em;
   vertical-align: .11em;
+  vertical-align: max(.11em, .425em - .5cap);
   background-color: var(--xhl-code-bg,var(--xhl-code-fill));
   border: 1px solid var(--xhl-line-strong);
   border-block-end-width: 2px;
@@ -1757,7 +1811,7 @@ th[data-xhl-block][data-xhl-hierarchy] {
   text-decoration-color: var(--xhl-del-line);
 }
 :where([data-xhl-hierarchy] mark):not(:where(a *,button *,pre *,code *,[data-xhl-ignore] *)) {
-  padding: .06em .28em;
+  padding: .06em .28em .1em;
   border-radius: 0;
   background-color: var(--xhl-mark-bg,var(--xhl-mark-fill));
   color: var(--xhl-mark,var(--xhl-mark-ink));
@@ -1878,6 +1932,7 @@ function engine(document) {
   const DEFAULT_BLOCKS = "p,li,td,th,dt,dd";
   const PROTECTED = "pre,code,kbd,samp,a,button,input,textarea,select,math,svg,[role=math],[contenteditable],summary,script,style,noscript,iframe,canvas,[role=button],[role=link],[data-xhl-ignore],[hidden],[aria-hidden=true]";
   const AUTHOR = "strong,b,em,i,mark,del,s,strike,q,th";
+  const OPAQUE_STYLE = "mark,del,s,strike,q,th";
   const roles = [
     "",
     "bracket",
@@ -1983,14 +2038,14 @@ function engine(document) {
         text += "\n";
         return;
       }
-      if (node.matches(EXCLUDE) || adaptive2 && node.matches(AUTHOR)) {
+      if (node.matches(EXCLUDE) || adaptive2 && node.matches(OPAQUE_STYLE)) {
         text += "\0";
         return;
       }
       const protect = styled || node.matches(AUTHOR);
       for (let child = node.firstChild; child; child = child.nextSibling) visit(child, protect);
     }
-    if (!el.closest(EXCLUDE) && (!adaptive2 || !el.closest(AUTHOR))) visit(el, !!el.closest(AUTHOR));
+    if (!el.closest(EXCLUDE) && (!adaptive2 || !el.closest(OPAQUE_STYLE))) visit(el, !!el.closest(AUTHOR));
     return { text, leaves };
   }
   function collectFocus(el, BLOCK, EXCLUDE) {
@@ -2116,7 +2171,8 @@ function engine(document) {
         for (let j = l; j < plan.leaves.length; j++) {
           const { node, base: base2, length, styled } = plan.leaves[j];
           if (base2 >= b) break;
-          if (styled && k >= 3) continue;
+          // Emphasis can split a quantity or lead-in. Preserve its weight and skip tone/halo.
+          if (styled && k >= 3 && k !== GUARDED && k !== ANCHOR) continue;
           const from = Math.max(0, a - base2), to = Math.min(length, b - base2);
           const key = j + "/" + k + "/" + from + "/" + to;
           const keep = old.get(key);
@@ -2349,7 +2405,8 @@ function engine(document) {
         for (const node of rec.removedNodes) {
           if (node.nodeType !== Node.ELEMENT_NODE) continue;
           if (this.blocks.has(node)) dropEl(node);
-          for (const el of node.querySelectorAll(this.selector)) {
+          // A detached .enrm-text no longer matches the ancestor-qualified selector.
+          for (const el of node.querySelectorAll("[data-xhl-block]")) {
             if (this.blocks.has(el)) dropEl(el);
           }
         }
@@ -2374,6 +2431,8 @@ function engine(document) {
           for (const el of node.querySelectorAll(this.selector)) tryAdd(el);
         }
       }
+      // Mutation order can differ from DOM order on batched prepends.
+      if (addedBlocks.length > 1) addedBlocks.sort((a,b) => a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1);
       if (addedBlocks.length) this.insertOrdered(addedBlocks);
       if (this.focused.el && this.blocks.has(this.focused.el) && !this.focused.ranges.length) {
         this.focus(this.focused.el, { index: this.focused.index, force: true });
@@ -2686,7 +2745,7 @@ function engine(document) {
         let plan = block.plans.get(this.key);
         if (!plan) {
           plan = collect(block.el, this.adaptive, this.selector, this.exclude);
-          if (this.adaptive) plan.scanner = new Scanner({ ...this.options, anchors: this.scanAnchors });
+          if (this.adaptive) plan.scanner = new Scanner({ ...this.options, anchors: this.scanAnchors, prose: true });
           if (block.plans.size >= 6) block.plans.delete(block.plans.keys().next().value);
           block.plans.set(this.key, plan);
         }
@@ -3050,6 +3109,9 @@ function transformPalette(theme = "dark", options = {}) {
     "--xhl-orn-hi": toRgba(c.h1, dark ? 56 : 52)
   };
 }
+
+// FanFrame ships the upstream wordmark and its OFL font as separate modules.
+export { mountWordmark } from "./wordmark.js";
 
 // src/index.js
 var owners = /* @__PURE__ */ new WeakMap();

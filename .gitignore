@@ -4,3 +4,6 @@ Thumbs.db
 *.log
 .env
 .env.*
+
+# Keep raw desktop captures and local review output out of public releases.
+/docs/review-shots/

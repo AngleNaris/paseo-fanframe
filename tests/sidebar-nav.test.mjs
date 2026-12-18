@@ -111,6 +111,81 @@ async function assertClean(page) {
   assert.equal(await page.evaluate(() => document.body.innerHTML.includes("data-ff-sidebar-nav-")), false);
 }
 
+// Paseo 0.21.5 StatusRingFrame and FanFrame RunningStatusRing share track / rotator / dot.
+test("sidebar running rings stay square through hidden mounts, reuse and host rotation", async t => {
+  const rows = ["观测站", "_sample_lab", "示例工作台", "Demo"].map((name, i) => `
+    <div tabindex="0" data-testid="sidebar-${i < 2 ? "workspace" : "project"}-row-${i}">
+      <div data-testid="${i < 2 ? "fanframe-status-ring" : "status-ring"}" class="ring">
+        <div class="track"></div><div class="spin" style="transform:rotate(${[40, 133, 0, 0][i]}deg)"><div class="arc"></div></div><div class="dot"></div>
+      </div>${name}
+    </div>`).join("");
+  const page = await open(t, `<style>
+    #rings { padding:8px; width:240px; background:#202228 }
+    #rings > div { display:flex; align-items:center; gap:10px; height:28px; padding-left:8px }
+    #rings > div:hover, #rings > div:focus { background:#333845 }
+    .ring { display:flex; align-items:center; justify-content:center; position:relative; width:14px; height:14px; --ink:#5caaf6 }
+    .spin,.track { position:absolute; width:12px; height:12px }
+    .track,.arc { width:12px; height:12px; border-radius:999px; border:1.5px solid var(--ink); opacity:.3 }
+    .arc { border-color:transparent; border-top-color:var(--ink); opacity:.9 }
+    .dot { position:relative; width:6px; height:6px; border-radius:999px; background:var(--ink) }
+  </style><div id="rings" hidden>${rows}</div>`);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(async () => {
+    for (const spin of document.querySelectorAll('[data-testid="status-ring"] .spin')) {
+      const a = spin.animate([{ transform:"rotate(0deg)", easing:"steps(27)" }, { transform:"rotate(360deg)" }],
+        { duration:900, iterations:Infinity });
+      a.pause();
+      a.currentTime = 110;
+    }
+    window.release = FF.installFanframeWeb();
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    document.querySelector("#rings").hidden = false;
+  });
+  const rings = page.locator("#rings");
+  const review = process.env.FANFRAME_RING_SHOTS === "1";
+  const frame = async ms => {
+    const angle = await page.evaluate(time => {
+      for (const a of document.getAnimations()) {
+        if (a.animationName !== "fanframe-sidebar-orbit") continue;
+        a.pause();
+        a.currentTime = time;
+      }
+      return getComputedStyle(document.querySelector(".dot"), "::before").getPropertyValue("--ff-ring-angle");
+    }, ms);
+    if (review) await rings.screenshot({ path: join(root, "docs/review-shots/sidebar-ring", `after-${ms}.png`) });
+    return angle;
+  };
+  const angles = new Set([await frame(0)]);
+  const inspect = () => rings.locator(".ring").evaluateAll(els => els.map(el => {
+    const orbit = getComputedStyle(el.lastElementChild, "::before");
+    return [getComputedStyle(el.children[1]).display, orbit.animationName, orbit.transform,
+      orbit.backgroundColor, orbit.width, orbit.height];
+  }));
+  const expected = ["none", "fanframe-sidebar-orbit", "none", "rgb(92, 170, 246)", "12px", "12px"];
+  assert.deepEqual(await inspect(), Array(4).fill(expected));
+  await rings.locator(".ring").first().hover();
+  await rings.locator("[tabindex]").last().focus();
+  for (const ms of [225, 450, 675]) angles.add(await frame(ms));
+  assert.equal(angles.size, 4);
+  assert.deepEqual(await inspect(), Array(4).fill(expected));
+  await page.evaluate(() => {
+    const ring = document.querySelector(".ring");
+    ring.style.setProperty("--ink", "#2563eb");
+    ring.remove();
+    document.querySelector("#rings > div").prepend(ring);
+  });
+  assert.equal((await inspect())[0][3], "rgb(37, 99, 235)");
+  await rings.locator(".ring").last().evaluate(el => el.dataset.testid = "status-waiting-ring");
+  assert.equal((await inspect())[3][1], "none");
+  await rings.locator(".ring").last().evaluate(el => el.dataset.testid = "status-ring");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.ok((await inspect()).every(([display, name]) => display === "none" && name === "none"));
+  await page.evaluate(() => FF.updateFanframePrefs({ sharpCorners: false }));
+  assert.ok((await inspect()).every(([display, name]) => display !== "none" && name === "none"));
+  await page.evaluate(() => release());
+  await assertClean(page);
+});
+
 test("0.21 standalone search and new workspace stay in the native 36px bar, including during remount", async t => {
   const page = await open(t, topbar);
   const native = await measure(page, ".chrome");

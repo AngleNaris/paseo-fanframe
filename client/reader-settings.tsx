@@ -1,10 +1,9 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { available, mount, type Controller } from "./vendor/xhighlight";
-import { mountWordmark } from "./vendor/xhighlight/wordmark";
+import { available, mountWordmark } from "./vendor/xhighlight";
 import {
   DEFAULT_PREFS, FANFRAME_COMFORT_BG_SPECS as backgrounds, type FanframePrefs, type FanframeComfortBg,
-  parseOpaqueColorLuminance, readerOptions,
+  parseOpaqueColorLuminance,
 } from "./web";
 import { FANFRAME_DARK_THEME, FANFRAME_LIGHT_THEME } from "./themes";
 import { readerStyles } from "./reader-styles";
@@ -82,8 +81,6 @@ function Tint({label, value, initial, max, step, change}: {
 }
 
 function Preview({prefs, dark, colors, onChange}: Props & {dark:boolean}) {
-  const root = useRef<HTMLElement>(null);
-  const reader = useRef<Controller | null>(null);
   const paperGroup = useId();
   const [mode, setMode] = useState("当前");
   const [hover, setHover] = useState<FanframeComfortBg | null>(null);
@@ -93,16 +90,6 @@ function Preview({prefs, dark, colors, onChange}: Props & {dark:boolean}) {
   const theme = sample?.appearance ?? bg?.polarity ?? (dark ? "dark" : "light");
   const paper = sample?.colors.background ?? bg?.bg ?? colors.surface0;
   const ink = sample?.colors.foreground ?? bg?.ink ?? (dark ? colors.foreground : FANFRAME_LIGHT_THEME.colors.foreground);
-  useEffect(() => () => {
-    reader.current?.destroy();
-    reader.current = null;
-  }, []);
-  useEffect(() => {
-    if (!root.current) return;
-    const options = { ...readerOptions(prefs), theme };
-    if (reader.current) reader.current.update(options);
-    else reader.current = mount(root.current, {...options, observe:false});
-  }, [prefs, theme]);
   return <div className="ff-preview">
     <div className="ff-field">实时预览
       <div className="ff-choices" role="group" aria-label="预览底色">
@@ -122,15 +109,21 @@ function Preview({prefs, dark, colors, onChange}: Props & {dark:boolean}) {
         )}
       </div>
     </div>
-    <article ref={root} tabIndex={0} aria-label="试读文字" style={{
-      "--xhl-ink":ink, "--xhl-surface":paper, "--xhl-rule":bg && !sample ? bg.rule : undefined,
+    <article data-ff-reader-preview={theme} data-ff-paper={sample ? "auto" : selected}
+      tabIndex={0} aria-label="试读文字" style={{
+      "--ff-prose-ink":ink, "--ff-prose-bg":paper,
+      "--ff-prose-rule":bg && !sample ? bg.rule : "color-mix(in srgb,var(--ff-prose-ink) 15%,transparent)",
     } as CSSProperties}>
-      <h3>夜航手记</h3>
-      <p>观测记录：翻开《星图》，在北方找到 Polaris（北极星）。等了 12 分钟，云层终于散开。</p>
-      <p>然而，最亮的那颗星并不在正北方。对照<a href="https://zh.wikipedia.org/wiki/北极星" target="_blank" rel="noreferrer">星位资料</a>，再向东看。</p>
-      <blockquote><p>“灯暗了，星星就亮了。”</p></blockquote>
+      <div className="ff-reader-text">
+        <h3>夜航手记</h3>
+        <p>观测记录：等了 12 分钟才看到北极星。它并不耀眼，却为这次漫长的夜航指明了方向。</p>
+        <p>然而，薄云又遮住了星光。船向东航行了 3 公里后，只有对照《星图》和<a href="https://zh.wikipedia.org/wiki/北极星" target="_blank" rel="noreferrer">星位资料</a>，才能找到它（Polaris）。</p>
+        <p lang="en">We shot a 30 s film at 24 fps.</p>
+        <blockquote><p>“灯暗了，星星就亮了。”</p></blockquote>
+      </div>
     </article>
-    {!available() && <div>当前环境仅显示基础排版。</div>}
+    {!available() ? <div>当前环境仅显示基础排版。</div> : prefs.xhighlightLamp &&
+      <div className="ff-lamp-help">悬停点亮一句，单击固定。按 Esc 取消。</div>}
   </div>;
 }
 

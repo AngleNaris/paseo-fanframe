@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build, stop } from "esbuild";
 import { chromium } from "playwright-core";
+import { assertInlineMetrics } from "./reader-inline.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const entry = "https://fanframe-scroll.invalid";
@@ -166,6 +167,132 @@ async function openChat(t, prefs = {}, deviceScaleFactor = 1) {
   return page;
 }
 
+test("xHighLight paints split quantities in summary headers and Markdown, leaving details and code alone", async t => {
+  const page = await openChat(t);
+  const sample = await page.evaluate(async () => {
+    const wait = async () => {
+      for (let i = 0; i < 7; i++) await new Promise(requestAnimationFrame);
+    };
+    const col = document.getElementById("chat-col");
+    col.innerHTML = `
+      <div data-testid="turn-summary"><div><div role="button"><span>编辑了 1</span><span>4 个文件, 运行了 1 个命令, 读取了 2 个文件, 并使用了 3 个其他工具</span></div></div>
+        <div>详情有 55 个文件</div></div>
+      <div data-testid="tool-call-group"><div><button>检查 6 个文件<a>7 个</a><code>8 个</code></button></div></div>
+      <div data-testid="assistant-message"><div class="enrm-text"><p>72 条单测和 <span>68</span>3 文件，正在跑 3<span>×</span>。
+        <code>3×</code><a href="/3">14 个</a><span data-paseo-markdown-tag="code">9 个</span>
+        /tmp/3×/14个文件、C:\\tmp\\3×、v3.1.2、https://example.org/3×</p></div></div>`;
+    await wait();
+    const ranges = name => Array.from(CSS.highlights.get(name) || [])
+      .filter(r => col.contains(r.startContainer))
+      .sort((a,b) => a.startContainer === b.startContainer ? a.startOffset - b.startOffset :
+        a.startContainer.compareDocumentPosition(b.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
+      .map(r => r.startContainer.data.slice(r.startOffset, r.endOffset)).join("");
+    const summary = "paseo-fanframe-summary-number";
+    const first = ranges(summary);
+    const prose = ranges("xhl-number");
+    const header = col.querySelector('[role="button"]');
+    header.textContent = "读取了 15 个文件";
+    col.querySelector('[data-testid="tool-call-group"]').remove();
+    await wait();
+    const updated = ranges(summary);
+    header.firstChild.data = "读取了 2 个文件";
+    await wait();
+    const streamed = ranges(summary);
+    FF.updateFanframePrefs({xhighlightTrial:false});
+    await wait();
+    return {first,prose,updated,streamed,clean:!CSS.highlights.has(summary)};
+  });
+  assert.deepEqual(sample, {first:"14 个1 个2 个3 个6 个",prose:"72 条683 文件3×v3.1.2",
+    updated:"15 个",streamed:"2 个",clean:true});
+});
+
+test("xHighLight covers mixed paragraphs through streaming, replacement and tab restoration", async t => {
+  const page = await openChat(t);
+  const result = await page.evaluate(async () => {
+    const settle = async () => {
+      for (let i = 0; i < 7; i++) await new Promise(requestAnimationFrame);
+    };
+    const col = document.getElementById("chat-col");
+    col.innerHTML = '<div data-testid="assistant-message"><div class="enrm-text">' +
+      '<p>GPT 把 10 种底纹都评完了，排名：02 79、04 78。</p>' +
+      '<p><strong>关键发现：</strong>05 标称 <strong>14</strong>px，图标用 24/3</p>' +
+      '<p>保留 <code>14px</code> <a href="#">30%/46%</a> v3.1.2、/tmp/24/30px、端口 8080、1/2。</p>' +
+      '<p>Manager（v0.2.6）和 FFmpeg/Python/ONNX，确认是 <strong>v</strong>35、V35，看到1.1.3了，更新到2.2.2（35），还有35种。图标 24／30／36 px。</p>' +
+      '<p><code>v35</code> <a href="#">1.1.3</a> v35.js、1.1.3.zip、/tmp/V35、C:\\tmp\\2.2.2、10.0.0.1:35、2026.12.18、id35。</p>' +
+      '</div></div>';
+    const [first, second, control] = col.querySelectorAll("p");
+    const read = (el,name) => [...(CSS.highlights.get(name) || [])]
+      .filter(r => el.contains(r.startContainer))
+      .sort((a,b) => a.startContainer === b.startContainer ? a.startOffset - b.startOffset :
+        a.startContainer.compareDocumentPosition(b.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)
+      .map(r => r.startContainer.data.slice(r.startOffset,r.endOffset)).join("");
+    const numbers = p => read(p,"xhl-number");
+    const cycle = () => read(second,"paseo-fanframe-cycle-mid");
+    const staleRanges = () => [...CSS.highlights.values()].some(h => [...h].some(r => !r.startContainer.isConnected));
+    await settle();
+    second.lastChild.appendData("0px、30%/46%。");
+    await settle();
+    const initial = [...col.querySelectorAll("p")].map(numbers);
+    const lead = read(second,"xhl-anchor");
+    const before = cycle();
+    const top = control.getBoundingClientRect().top;
+    second.innerHTML = second.innerHTML;
+    await settle();
+    const replaced = cycle();
+    const stale = staleRanges();
+    const jump = control.getBoundingClientRect().top - top;
+    const chat = document.getElementById("chat");
+    chat.style.display = "none";
+    second.lastChild.appendData("另用 12%/24%。");
+    await settle();
+    chat.style.display = "";
+    await settle();
+    const restored = [numbers(second), cycle()];
+    second.dataset.xhlIgnore = "";
+    await settle();
+    const ignored = [numbers(second),cycle()];
+    delete second.dataset.xhlIgnore;
+    await settle();
+    const resumed = [numbers(second),cycle()];
+    first.parentElement.remove();
+    await settle();
+    return {initial,lead,before,replaced,stale,jump,restored,ignored,resumed,detached:staleRanges()};
+  });
+  assert.deepEqual(result.initial,["10 种02790478","0514px24/30px30%/46%","v3.1.2",
+    "v0.2.6v35V351.1.32.2.23535种24／30／36 px",""]);
+  assert.equal(result.lead,"关键发现：");
+  assert.ok(result.before.includes("标称"));
+  assert.equal(result.replaced,result.before);
+  assert.equal(result.stale,false);
+  assert.equal(result.jump,0);
+  assert.deepEqual(result.restored,["0514px24/30px30%/46%12%/24%",result.before+"另用 12%/24%。"]);
+  assert.deepEqual(result.ignored,["",""]);
+  assert.deepEqual(result.resumed,result.restored);
+  assert.equal(result.detached,false);
+});
+
+test("xHighLight upgrades an existing v35 reader on the same DOM and keeps highlights after release", async t => {
+  const page = await openChat(t);
+  await page.evaluate(() => {
+    window.previousReader = window.__paseoFanframeWeb;
+    previousReader.version = 35;
+    window.oldNumbers = CSS.highlights.get("xhl-number");
+  });
+  await page.addScriptTag({content:source});
+  const state = await page.evaluate(async () => {
+    const dispose = FF.installFanframeWeb();
+    window.remove();
+    for (let i = 0; i < 7; i++) await new Promise(requestAnimationFrame);
+    const current = window.__paseoFanframeWeb;
+    const numbers = CSS.highlights.get("xhl-number");
+    const state = {upgraded:current !== previousReader && current.version > 35,
+      fresh:!!numbers?.size && numbers !== oldNumbers, styles:document.querySelectorAll("[data-xhl-styles]").length};
+    dispose();
+    return {...state,clean:!CSS.highlights.has("xhl-number")};
+  });
+  assert.deepEqual(state,{upgraded:true,fresh:true,styles:1,clean:true});
+});
+
 test("classic prose and xHighLight share warm paper ink and aligned inline Markdown", async t => {
   const page = await openChat(t, { comfortBg: "paper", xhighlightTrial: false });
   await page.evaluate(() => {
@@ -177,17 +304,16 @@ test("classic prose and xHighLight share warm paper ink and aligned inline Markd
     const ink = await page.evaluate(() => {
       const p = document.querySelector("#chat-col .enrm-text > p");
       const style = el => getComputedStyle(p.querySelector(el));
-      const shift = el => parseFloat(style(el).verticalAlign) / parseFloat(style(el).fontSize);
       const prop = name => getComputedStyle(p).getPropertyValue(name).trim();
       return { body: getComputedStyle(p).color, line: style("a").textDecorationColor,
-        code: shift("code"), key: shift("kbd"), mix: [prop("--ff-mix-mid"), prop("--ff-mix-soft")],
+        mix: [prop("--ff-mix-mid"), prop("--ff-mix-soft")],
         levels: document.getElementById("chat").dataset.xhlLevels };
     });
     assert.equal(ink.body, "rgb(47, 39, 30)");
     assert.equal(ink.levels, trial ? "three" : undefined);
     assert.deepEqual(ink.mix, ["88%", "76%"]);
     assert.match(ink.line, /\/ 0\.76\)$/);
-    assert.ok(Math.abs(ink.code - .18) < .001 && Math.abs(ink.key - .11) < .001);
+    for (const tag of ["code","kbd"]) await assertInlineMetrics(page.locator("#chat-col .enrm-text > p").first().locator(tag));
   }
 });
 
@@ -223,16 +349,8 @@ test("CJK and inline monospace ink share an optical center at desktop scaling", 
       await document.fonts.ready;
       for (let i = 0; i < 5; ++i) await new Promise(requestAnimationFrame);
     });
-    const shiftOf = (selector) =>
-      page.locator(selector).evaluate((el) => {
-        const css = getComputedStyle(el);
-        return parseFloat(css.verticalAlign) / parseFloat(css.fontSize);
-      });
-    for (const sel of [".pw-bc-rich .pw-md-code", "#admon-code", "#thread-code", "#outside-code"]) {
-      assert.ok(Math.abs((await shiftOf(sel)) - .18) < .001, `${sel} expected .18em (trial=${trial}, bg=${bg})`);
-    }
-    for (const sel of ["#admon-kbd", "#outside-kbd"]) {
-      assert.ok(Math.abs((await shiftOf(sel)) - .11) < .001, `${sel} expected .11em (trial=${trial}, bg=${bg})`);
+    for (const sel of [".pw-bc-rich .pw-md-code", "#admon-code", "#thread-code", "#outside-code", "#admon-kbd", "#outside-kbd"]) {
+      await assertInlineMetrics(page.locator(sel));
     }
     for (const sel of ["#chat-col pre code", "#paseo-fenced", "#btn-code"]) {
       assert.equal(await page.locator(sel).evaluate(el => getComputedStyle(el).verticalAlign), "baseline", `${sel} must remain baseline`);
@@ -272,9 +390,16 @@ test("CJK and inline monospace ink share an optical center at desktop scaling", 
           return (rows[0] + rows.at(-1)) / 2;
         };
         const han = center("span", 0, 1);
-        return [center("code", 1, 5) - han, center("kbd", 0, 4) - han];
+        // "aseo" contains only x-height letters. Their center sits below the
+        // cap center by half the font's cap-to-x gap. Also check "watch"
+        // directly, including its ascender and excluding the descender of p.
+        const css = getComputedStyle(p.querySelector("code"));
+        ctx.font = css.fontWeight + " " + parseFloat(css.fontSize)*devicePixelRatio + "px " + css.fontFamily;
+        const ascent = text => ctx.measureText(text).actualBoundingBoxAscent;
+        const gap = (ascent("H") - ascent("x")) / 2;
+        return [center("code", 1, 5) - han - gap, center("code", 6, 11) - han, center("kbd", 0, 4) - han];
       }, { data: png.toString("base64"), dark: bg === "night" });
-      t.diagnostic((trial ? "reader " : "default ") + bg + " " + size + "px, code/kbd center offsets in device pixels " + offsets);
+      t.diagnostic((trial ? "reader " : "default ") + bg + " " + size + "px, aseo (cap adjusted)/watch/Ctrl in device pixels " + offsets);
       assert.ok(offsets.every(offset => Math.abs(offset) <= 1.5), JSON.stringify({ trial, bg, size, offsets }));
     }
   }
@@ -284,8 +409,10 @@ test("mixed CJK/Latin inline elements, task checkboxes, code-links and vendor xH
   const vendorCss = await import("node:fs").then((fs) =>
     fs.readFileSync(join(root, "client/vendor/xhighlight/index.js"), "utf8"),
   );
-  assert.match(vendorCss, /padding:\s*\.02em \.36em \.18em;\s*vertical-align:\s*\.18em;/);
-  assert.match(vendorCss, /padding:\s*\.14em \.42em \.12em;\s*vertical-align:\s*\.11em;/);
+  for (const declaration of ["vertical-align: max(1.1px, .4em - .5cap)", "vertical-align: max(.11em, .425em - .5cap)",
+    "padding: .12em .36em .08em", "padding: .14em .42em .04em", "padding: .06em .28em .1em"]) {
+    assert.ok(vendorCss.includes(declaration), declaration);
+  }
   assert.doesNotMatch(vendorCss, /vertical-align:\s*\.08em;/);
   assert.doesNotMatch(vendorCss, /vertical-align:\s*\.14em;/);
 
@@ -332,9 +459,6 @@ test("mixed CJK/Latin inline elements, task checkboxes, code-links and vendor xH
         codeLinkDeco: cs("#mix-code-link").textDecorationLine,
         kbdMono: /Cascadia|Consolas|mono/i.test(kbd.fontFamily),
         kbdLh: parseFloat(kbd.lineHeight) / kbdFs,
-        kbdVa: parseFloat(kbd.verticalAlign) / kbdFs,
-        kbdPadTop: parseFloat(kbd.paddingTop) / kbdFs,
-        kbdPadBot: parseFloat(kbd.paddingBottom) / kbdFs,
         cbFs,
         cbVa: parseFloat(cb.verticalAlign) / cbFs,
       };
@@ -343,9 +467,8 @@ test("mixed CJK/Latin inline elements, task checkboxes, code-links and vendor xH
     assert.equal(state.codeLinkDeco, "none", JSON.stringify({ trial, state }));
     assert.equal(state.kbdMono, true, JSON.stringify({ trial, state }));
     assert.ok(Math.abs(state.kbdLh - 1) < 0.05, JSON.stringify({ trial, state }));
-    assert.ok(Math.abs(state.kbdVa - 0.11) < 0.002, JSON.stringify({ trial, state }));
-    assert.ok(Math.abs(state.kbdPadTop - 0.14) < 0.005, JSON.stringify({ trial, state }));
-    assert.ok(Math.abs(state.kbdPadBot - 0.12) < 0.005, JSON.stringify({ trial, state }));
+    await assertInlineMetrics(page.locator("#mix-kbd"));
+    await assertInlineMetrics(page.locator("#mix-code-link code"));
     assert.ok(Math.abs(state.cbFs - 18) < 0.5, JSON.stringify({ trial, state }));
     assert.ok(Math.abs(state.cbVa - (-0.14)) < 0.005, JSON.stringify({ trial, state }));
     if (trial) {

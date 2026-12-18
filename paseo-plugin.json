@@ -1,17 +1,21 @@
 {
   "id": "paseo-fanframe",
   "name": "FanFrame",
-  "description": "Sharp-cornered dark and light themes with prose brightness layering, compact sidebar grid, Status-by-Project sidebar view, interactive question cards, cross-device file transfers, and inline media/visualization players.",
+  "description": "Adds two sharp-cornered themes, xHighLight reading controls, a project sidebar, question cards, cross-device attachments and inline charts and media to Paseo.",
   "translations": {
     "zh-CN": {
       "name": "繁界 · FanFrame",
-      "description": "深浅双色哥特直角主题，附带正文三档亮度分层、侧栏三列网格、状态按项目分组侧栏视图、AI 提问点选卡片、跨端传文件与内嵌媒体/图表播放器。"
+      "description": "提供深浅直角主题、xHighLight 正文阅读、按项目分组的侧栏、点选提问卡片、跨端附件与内嵌图表和媒体预览。",
+      "media": [
+        "assets/preview-zh-CN.png",
+        "assets/preview-themes.png"
+      ]
     }
   },
   "icon": "assets/icon.png",
   "media": [
     "assets/preview-workspace.png",
-    "assets/preview-themes.png"
+    "assets/preview-light.png"
   ],
   "requirements": {
     "paseo": ">=0.17.0"

@@ -7,6 +7,8 @@ import { join, resolve } from "node:path";
 import { build, stop } from "esbuild";
 import { chromium } from "playwright-core";
 import { installedRenderer, mountRenderer } from "./offline-markdown.mjs";
+import { verifyReaderPreview } from "./reader-preview.mjs";
+import { assertInlineMetrics, verifyInline } from "./reader-inline.mjs";
 
 const chrome = join(process.env.ProgramFiles ?? "", "Google/Chrome/Application/chrome.exe");
 if (!process.env.KFL_CHROMIUM && !existsSync(chromium.executablePath()) && existsSync(chrome)) {
@@ -70,8 +72,8 @@ async function plugin(mode) {
   return result.outputFiles[0].text;
 }
 
-async function open(browser,bundle,theme,before) {
-  const page = await browser.newPage({offline:true,viewport:{width:1080,height:1140},deviceScaleFactor:2,
+async function open(browser,bundle,theme,before,deviceScaleFactor=2) {
+  const page = await browser.newPage({offline:true,viewport:{width:1080,height:1140},deviceScaleFactor,
     colorScheme:theme,reducedMotion:"reduce"});
   page.setDefaultTimeout(6500);
   const errors = [];
@@ -815,11 +817,11 @@ async function captureSettings(browser,settingsCode) {
     await shot("01-closed");
     assert.equal(await section.locator(".ff-orbit,.ff-basics").count(),0);
     assert.doesNotMatch(await section.textContent(),/正文分层|仅助手回复/);
-    assert.equal(await trial.innerText(),"关闭");
+    assert.equal(await trial.locator(".ff-state").innerText(),"关闭");
     assert.equal(await sample.isVisible(),false);
     await trial.press("Space");
     await settle(page);
-    assert.equal(await trial.innerText(),"启用");
+    assert.equal(await trial.locator(".ff-state").innerText(),"启用");
     const swatch = name => section.getByRole("radio",{name,exact:true});
     const background = () => sample.evaluate(el=>getComputedStyle(el).backgroundColor);
     const papers = [["auto","跟随主题"],["paper","柔雾纸白"],["parchment","暖羊皮纸"],["sage","浅灰松绿"],
@@ -876,7 +878,8 @@ async function captureSettings(browser,settingsCode) {
     await page.mouse.move(0,0);
     await page.keyboard.press("Tab");
     await shot("02-dark");
-    await sample.locator(":scope > p").first().click();
+    await verifyReaderPreview({page,section,sample,click,settle,shots});
+    await sample.locator(".ff-reader-text > p").first().click();
     assert.equal(await sample.getAttribute("data-xhl-pinned"),"");
     await sample.press("Escape");
     assert.equal(await sample.getAttribute("data-xhl-pinned"),null);
@@ -1052,12 +1055,31 @@ async function captureSettings(browser,settingsCode) {
     await trial.click();
     await page.waitForTimeout(260);
     assert.equal(await sample.getAttribute("data-xhl-theme"),"dark");
-    await section.locator(".ff-wordmark").hover();
+    await page.mouse.move(0, 0);
+    await trial.scrollIntoViewIfNeeded();
     await page.waitForSelector(".xhl-symbol[data-live]");
-    await page.waitForTimeout(420);
-    assert.ok(await section.locator(".xhl-prism").evaluate(el=>+getComputedStyle(el).opacity>.5));
-    assert.ok(await section.locator(".ff-wordmark canvas").evaluate(canvas =>
-      canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data.some(n=>n>0)));
+    const letters = trial.locator('[id$="-litGroup"] > *');
+    await letters.nth(9).waitFor({state:"attached"});
+    assert.equal(await letters.count(),10);
+    assert.ok(await page.evaluate(()=>[...document.fonts].some(f=>f.family==="Almendra" && f.status==="loaded")));
+    await page.waitForFunction(()=>Number(document.querySelector(".xhl-prism").getAttribute("opacity"))===0);
+    const beforeBreath = await letters.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("opacity")));
+    await page.waitForFunction(previous=>[...document.querySelectorAll('.ff-wordmark [id$="-litGroup"] > *')]
+      .some((node,i)=>node.getAttribute("opacity")!==previous[i]),beforeBreath);
+    const sparks = () => page.waitForFunction(()=>{
+      const canvas = document.querySelector(".ff-wordmark canvas");
+      return canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data.some(n=>n>0);
+    },null,{polling:100});
+    await sparks();
+    await trial.screenshot({path:join(shots,"08-breath.png")});
+    await section.locator(".ff-wordmark").hover();
+    await page.waitForFunction(()=>Number(document.querySelector(".xhl-prism").getAttribute("opacity"))>.5);
+    const offset = () => trial.locator('[id$="-prismGrad"]').getAttribute("gradientTransform");
+    const firstOffset = await offset();
+    await page.waitForTimeout(250);
+    assert.notEqual(await offset(),firstOffset);
+    await sparks();
+    await trial.screenshot({path:join(shots,"08-hover.png")});
     await section.screenshot({path:join(shots,"08-prism.png")});
     await page.emulateMedia({reducedMotion:"reduce"});
     await settle(page);
@@ -1793,7 +1815,8 @@ async function captureInk(browser, bundle) {
       const lightness = audit.cycle.map(c => parseFloat(c.match(/^oklch\(([\d.]+)/)[1]));
       const step = theme === "dark" ? -.065 : .09;
       assert.ok(Math.abs(lightness[1] - lightness[0] - step) < .001);
-      assert.ok(Math.abs(audit.code - .18) < .001 && Math.abs(audit.key - .11) < .001);
+      await assertInlineMetrics(page.locator("#reply p code").first());
+      await assertInlineMetrics(page.locator("#reply kbd").first());
       assert.equal(audit.fenced, "baseline");
       assert.match(audit.line, /\/ 0\.76\)$/);
       assert.equal(audit.stroke, "1px");
@@ -1811,7 +1834,177 @@ async function captureInk(browser, bundle) {
   }
 }
 
+async function captureNumbers(browser, bundle) {
+  const summary = "编辑了 14 个文件, 运行了 1 个命令, 读取了 2 个文件, 并使用了 3 个其他工具";
+  const content = [
+    "示例图库已生成索引，正在检查缩略图和预览……",
+    "图库有 72 条记录和 683 文件，正在生成 3× 预览……",
+    "编辑了 14个文件，运行了 1 个命令、读取了 2 个文件，并使用了 3 个其他工具。",
+    "对照组　行内代码 `3×`、[14 个文件](https://example.org/14)、路径 /tmp/683文件/3×.png、版本 v3.1.2。"
+  ].join("\n\n");
+  for (const theme of ["light","dark"]) {
+    const {page,errors} = await open(browser,bundle,theme,false);
+    try {
+      await page.evaluate(({summary,content}) => {
+        renderMessage(content);
+        // Mirror ExpandableBadge's header, disclosure, icon and label row from the installed client.
+        const badge = document.createElement("div");
+        badge.dataset.testid = "turn-summary";
+        badge.innerHTML = '<div><div role="button" aria-expanded="false"><div aria-hidden="true">›</div><div><span></span></div></div></div>';
+        badge.querySelector("span").textContent = summary;
+        badge.firstChild.firstChild.style.cssText = "display:flex;gap:10px;align-items:center";
+        badge.style.cssText = "font:14px/24px Microsoft YaHei UI,sans-serif;color:var(--ff-prose-muted);margin-bottom:16px";
+        reply.before(badge);
+      },{summary,content});
+      await settle(page);
+      const audit = await page.evaluate(() => {
+        const read = name => Array.from(CSS.highlights.get(name) || [],r =>
+          r.startContainer.data.slice(r.startOffset,r.endOffset)).sort();
+        const summaryName = "paseo-fanframe-summary-number";
+        const span = chat.querySelector('[data-testid="turn-summary"] span');
+        const p = reply.querySelector(".enrm-text p");
+        return {numbers:read("xhl-number"),summary:read(summaryName),
+          color:getComputedStyle(p,"::highlight(xhl-number)").color,
+          summaryColor:getComputedStyle(span,"::highlight("+summaryName+")").color,
+          base:getComputedStyle(p).color,muted:getComputedStyle(span).color,
+          halo:[...CSS.highlights].some(([name,h])=>name.startsWith("xhl-nb-") && h.size),
+          protected:!!reply.querySelector("code") && !!reply.querySelector("a")};
+      });
+      console.log(theme,audit);
+      assert.deepEqual(audit.numbers,["72 条","683 文件","3×","14个","1 个","2 个","3 个","v3.1.2"].sort());
+      assert.deepEqual(audit.summary,["14 个","1 个","2 个","3 个"].sort());
+      assert.equal(audit.color,audit.summaryColor);
+      assert.notEqual(audit.color,audit.base);
+      assert.notEqual(audit.summaryColor,audit.muted);
+      assert.ok(audit.halo && audit.protected);
+      assert.deepEqual(errors,[]);
+      await page.locator("#chat").screenshot({path:join(shots,"numbers-"+theme+".png")});
+    } finally { await page.close(); }
+  }
+}
+
+async function captureParagraphs(browser, bundle) {
+  // Synthetic rankings preserve the number, emphasis and streaming boundaries.
+  const paragraphs = [
+    "展览收到了 10 种海报，观众选中了**05 夜航**（它和 08 晨曦同得 81 分，但 05 更适合夜场）。排名：08 / 05 81 分、02 79、04 78、10 72、07 71、01 68、06 67、03 65、09 64。",
+    "关键发现：05 的图例为 14px，间距为 7px，图面留白占 45.6%。示例规格：24/30px 图标用 14px 标记、30%/46% 亮度，标签用 20px、12%/24%，页脚用 20px、10%/20%。请核对深浅两种底色下的效果。",
+    "**复核结果：** 图标用 **14px**，标签用 **20**px。保留 `14px` 和 [20px](https://example.org) 的原样式。",
+  ];
+  for (const theme of ["light","dark"]) {
+    const {page,errors} = await open(browser,bundle,theme,false);
+    try {
+      // Stabilize the same Markdown from a partially streamed second paragraph.
+      const text = paragraphs.join("\n\n");
+      await page.evaluate(s => renderMessage(s,true),text.slice(0,text.indexOf("24/30px")+4));
+      await settle(page);
+      await page.evaluate(s => renderMessage(s,true),text);
+      await settle(page);
+      await page.evaluate(s => renderMessage(s),text);
+      await settle(page);
+      const audit = await page.evaluate(() => [...reply.querySelectorAll("p")].map(p => {
+        const read = name => [...(CSS.highlights.get(name) || [])]
+          .filter(r => p.contains(r.startContainer))
+          .map(r => r.startContainer.data.slice(r.startOffset,r.endOffset));
+        return {text:p.textContent,marked:p.hasAttribute("data-xhl-block"),
+          numbers:read("xhl-number"),anchors:read("xhl-anchor"),
+          tiers:["xhl-step","xhl-dim","paseo-fanframe-cycle-mid","paseo-fanframe-cycle-soft"].map(read)};
+      }));
+      console.log(theme,audit.map(({numbers,anchors})=>({numbers,anchors})));
+      assert.deepEqual(errors,[]);
+      await page.locator("#chat").screenshot({path:join(shots,"after-"+theme+".png")});
+      assert.deepEqual(audit.map(p=>p.text),[
+        paragraphs[0].replaceAll("**",""), paragraphs[1],
+        "复核结果： 图标用 14px，标签用 20px。保留 14px 和 20px 的原样式。",
+      ]);
+      assert.ok(audit.every(p=>p.marked && p.tiers.some(t=>t.length)));
+      assert.deepEqual(audit.map(p=>p.anchors),[[],["关键发现："],["复核结果："]]);
+      assert.deepEqual(audit.map(p=>p.numbers),[
+        ["10 种","05","08","81 分","05","08","05","81 分","02","79","04","78","10","72",
+          "07","71","01","68","06","67","03","65","09","64"],
+        ["05","14px","7px","45.6%","24/30px","14px","30%/46%","20px","12%/24%","20px","10%/20%"],
+        ["14px","20","px"],
+      ]);
+    } finally { await page.close(); }
+  }
+}
+
+async function captureVersions(browser, bundle) {
+  const text = [
+    "示例应用（Demo · sample）已完成检查。② 核对 Manager（v0.2.6）的共享运行时和 FFmpeg/Python/ONNX runtime/模型权重等。",
+    "从端口取回重载后的客户端包确认是 v35（含新 cap 对齐公式）。",
+    "刷新后也看到 1.1.3 了，所以之前显示的版本需要再核对。",
+    "版本号：V35，已更新到2.2.2了。括号内（35），这里也看到35了。",
+    "图标用 24/30px、24px / 30px、24／30／36 px，显影用 30%/46%，延时为 16/33ms。",
+    "跨节点复核　**v**35、**1.1**.3、**24**/30px。",
+    "保护对照　`v35`、[1.1.3](https://example.org/v35)、/tmp/v35、C:\\tmp\\2.2.2、v35.js、1.1.3.zip、端口 80、127.0.0.1、2026.12.18。",
+    '~~~js\nconst version = "v35"; // 1.1.3\n~~~'
+  ].join("\n\n");
+  for (const theme of ["light","dark"]) {
+    const {page,errors} = await open(browser,bundle,theme,false,1.5);
+    try {
+      await page.evaluate(s=>renderMessage(s,true),text.slice(0,text.indexOf("v0.2.6")+4));
+      await settle(page);
+      await page.evaluate(s=>renderMessage(s,true),text);
+      await settle(page);
+      await page.evaluate(s=>renderMessage(s),text);
+      await settle(page);
+      const audit = await page.evaluate(()=>{
+        const ranges = [...CSS.highlights.get("xhl-number") || []];
+        const paragraphs = [...reply.querySelectorAll(".enrm-text > p")];
+        const protectedNodes = 'a,code,pre,[data-paseo-markdown-tag="pre"]';
+        const numbers = paragraphs.map(p=>ranges.filter(r=>p.contains(r.startContainer))
+          .map(r=>r.startContainer.data.slice(r.startOffset,r.endOffset)));
+        const p = paragraphs[0];
+        return {numbers,protectedCount:reply.querySelectorAll(protectedNodes).length,
+          leaks:ranges.filter(r=>r.startContainer.parentElement.closest(protectedNodes)).length,
+          color:getComputedStyle(p,"::highlight(xhl-number)").color,base:getComputedStyle(p).color};
+      });
+      console.log(theme,audit);
+      await page.locator("#chat").screenshot({path:join(shots,"versions-"+theme+".png")});
+      assert.deepEqual(audit.numbers,[
+        ["v0.2.6"],["v35"],["1.1.3"],["V35","2.2.2","35","35"],
+        ["24/30px","24px / 30px","24／30／36 px","30%/46%","16/33ms"],
+        ["v","35","1.1",".3","24","/30px"],[]
+      ]);
+      assert.ok(audit.protectedCount >= 3);
+      assert.equal(audit.leaks,0);
+      assert.notEqual(audit.color,audit.base);
+      assert.deepEqual(errors,[]);
+    } finally { await page.close(); }
+  }
+}
+
 async function run() {
+  if (process.argv.includes("--versions")) {
+    const bundle = await plugin(false);
+    stop();
+    const browser = await launch();
+    try { await captureVersions(browser,bundle); } finally { await browser.close(); }
+    return;
+  }
+  if (process.argv.includes("--inline")) {
+    const bundle = await plugin(false);
+    stop();
+    const browser = await launch();
+    try {
+      await verifyInline({browser,bundle,open,settle,shots});
+    } finally { await browser.close(); }
+    return;
+  }
+  if (process.argv.includes("--paragraphs")) {
+    const bundle = await plugin(false);
+    stop();
+    const browser = await launch();
+    try { await captureParagraphs(browser,bundle); } finally { await browser.close(); }
+    return;
+  }
+  if (process.argv.includes("--numbers")) {
+    const bundle = await plugin(false);
+    stop();
+    const browser = await launch();
+    try { await captureNumbers(browser,bundle); } finally { await browser.close(); }
+    return;
+  }
   if (process.argv.includes("--settings")) {
     const code = await settingsPlugin();
     stop();

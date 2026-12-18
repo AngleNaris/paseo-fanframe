@@ -73,7 +73,7 @@ export interface MountOptions extends Options {
 }
 export type Run = [start:number,end:number,role:number];
 export class Scanner {
-  constructor(options?: Partial<Rules> & {anchors?: boolean});
+  constructor(options?: Partial<Rules> & {anchors?: boolean; prose?: boolean});
   readonly read: number;
   readonly cursor: number;
   readonly runs: Run[];
@@ -113,3 +113,4 @@ export const directive: {
   updated(el:HTMLElement,binding:{value?:Options}):void;
   unmounted(el:HTMLElement):void;
 };
+export function mountWordmark(host:HTMLElement): () => void;

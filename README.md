@@ -20,7 +20,7 @@
 ## Preview · 效果预览
 
 <p align="center">
-  <img src="./assets/preview-workspace.png" alt="FanFrame Dark workspace, 3-column sidebar grid, project-colored titles, and low-saturation Markdown layering" width="100%" />
+  <img src="./assets/preview-workspace.png" alt="FanFrame Dark with xHighLight, inline code, a table and a quotation" width="100%" />
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@
 - **FanFrame Dark / FanFrame Light** — Two low-saturation, eye-friendly palettes (`Settings → Appearance`) tailored for long coding and reading sessions.
 - **Sharp 0px Geometry & Solid Overlays** — Removes rounded bubbles, translucent blur overlays, and harsh focus outlines in favor of crisp 1px borders and clean color-change focus cues.
 - **Low-Saturation Markdown Palette** — Distinct, restrained hues for headings, bold, italic, inline code, quotes, markers, and tables across both dark and light modes.
-- **Perceptual 3-Tier Prose Layering** — Uses CSS Custom Highlight API + OKLab equal-step luminance tiers (plus steel-blue brackets and warm-amber numbers) to give dense paragraphs effortless visual rhythm without altering text selection or copy behavior.
+- **xHighLight** — On desktop and web, adjust prose brightness, number highlights, typography and reading backgrounds in the [reader settings](docs/reader-trial.md). Click the animated wordmark to turn the reader on or off.
 - **Restrained Motion** — Subtle micro-transitions for controls, square-orbit running spinners, and smooth expand/collapse feedback that respects `prefers-reduced-motion`.
 
 ### 🧭 Sidebar Density & Views · 侧栏布局与自定义视图
@@ -60,6 +60,7 @@ FanFrame equips every agent session with the built-in **`fanframe_visualize`** t
 - **Strict Sandbox & Auto-Sizing** — Every card runs inside an isolated `sandbox="allow-scripts"` iframe (`Content-Security-Policy: default-src 'none'`, zero external requests) with automatic height tracking via `ResizeObserver` and `MutationObserver`.
 - **Theme-Synced Tokens & Controls** — Automatically injects dark/light palette variables (`--fanframe-viz-series-1` soft amber, `--fanframe-viz-series-2` mist blue, `--fanframe-viz-highlight` teal, surface/border/muted tokens), styled sharp-cornered native controls (`<button>`, `<select>`, `<input type="checkbox">`, and diamond-thumb `<input type="range">` sliders), plus 15 built-in stroke SVG icons (`sun`, `cloud`, `trend-up`, `trend-down`, `calendar`, `clock`, etc.).
 - **Smooth Placeholder Loading** — Reserves the card frame with an animated progress sweep while fetching cached card HTML across local or remote hosts.
+- **Square corners · 繁界直角** — Keep frames, cards, bars, tracks, icon tiles, tags, legends and controls square. Use zero CSS radii, SVG rectangles without `rx` or `ry`, flat stroke caps, miter joins and Canvas `rect` or `fillRect`. Preserve circles, ellipses and curves that encode data. See the [renderer checks](tests/visualize.test.mjs).
 
 ---
 
@@ -137,8 +138,8 @@ For interactive charts, agents can call the built-in `fanframe_visualize` tool a
 
 ## Data & Privacy · 数据与权限边界
 
-- **No external network calls or telemetry**: Everything runs locally between your Paseo client and your own connected daemon host(s).
-- **Local storage**: Visual toggle states are stored in browser `localStorage`; cross-device uploaded files are stored under `~/.paseo/plugin-data/paseo-fanframe/shared-files/` (plus legacy `shared-images/`, auto-pruned by age and count) and forwarded as image or native file attachments to the selected agent provider.
+- **Agent data** — FanFrame has no telemetry. Your selected agent provider receives the visualization instructions, tool results, submitted answers and attachments through Paseo.
+- **Local storage**: Visual toggle states are stored in browser `localStorage`; compatible hosts make a separate copy of sent images in the Paseo uploads directory for chat history. Cross-device uploaded files are stored under `~/.paseo/plugin-data/paseo-fanframe/shared-files/` (plus legacy `shared-images/`, auto-pruned by age and count) and forwarded as image or native file attachments to the selected agent provider.
 - **Host file access (workspace-scoped by default)**: Inline media previews and the optional "Open chat file links with default app" action share the same server-side `realpath` containment against the active conversation's workspace directory, plus any user-added per-host allowlist directories or the opt-in **"Allow all paths"** switch (off by default) under **Settings → Plugins → FanFrame**. Media previews stay bounded by an extension allowlist and per-type size limits, and default-app opening never executes executable/installer/script/shortcut files directly (revealing their containing folder instead).
 - **Sandboxed visualizations**: All `fanframe_visualize` cards render inside `sandbox="allow-scripts"` iframes with `Content-Security-Policy: default-src 'none'`.
 

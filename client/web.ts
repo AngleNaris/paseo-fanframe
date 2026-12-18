@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import {
   mount as mountReader,
+  Scanner,
   sentences as splitReaderSentences,
   type Controller,
   type Preset as XHighlightPreset,
@@ -312,6 +313,7 @@ interface DomElement extends DomNode {
 }
 interface DomMutationRecord {
   readonly type: string;
+  readonly attributeName: string | null;
   readonly target: DomNode;
   readonly addedNodes: Iterable<DomNode>;
   readonly removedNodes: Iterable<DomNode>;
@@ -1118,6 +1120,12 @@ html[${MODE_ATTR}] [data-ff-project-title="true"] {
 `);
 
   if (prefs.sharpCorners) {
+    // Both sidebar implementations render track, rotator and dot in that order.
+    // Hidden rows have no measurable arc when the generic spinner probe runs.
+    const sidebarRing = `html[${MODE_ATTR}] :is(
+      [data-testid="fanframe-status-ring"],
+      :is([data-testid^="sidebar-project-row-"], [data-testid^="sidebar-workspace-row-"]) [data-testid="status-ring"]
+    )`;
     parts.push(`
 /* FanFrame: Global sharp corners, opaque popups, non-outline focus */
 html[${MODE_ATTR}] *,
@@ -1139,6 +1147,40 @@ html[${MODE_ATTR}] *:focus,
 html[${MODE_ATTR}] *:focus-visible {
   outline: none !important;
   outline-width: 0 !important;
+}
+/* Keep the native track and dot. Only the mask angle changes, never the box. */
+@property --ff-ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes fanframe-sidebar-orbit {
+  to { --ff-ring-angle: 360deg; }
+}
+${sidebarRing} > div:nth-child(2):nth-last-child(2) {
+  display: none !important;
+}
+${sidebarRing} > div:nth-child(3):last-child {
+  position: relative;
+  overflow: visible;
+}
+${sidebarRing} > div:nth-child(3):last-child::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  box-sizing: border-box;
+  padding: 1.5px;
+  background-color: inherit;
+  opacity: 0.9;
+  mask: conic-gradient(from var(--ff-ring-angle), transparent 230deg, #000 310deg),
+        linear-gradient(#000 0 0) content-box;
+  mask-composite: subtract;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  ${sidebarRing} > div:nth-child(3):last-child::before {
+    animation: fanframe-sidebar-orbit 900ms steps(27) infinite;
+  }
 }
 /* FanFrame: Square-perimeter running status spinner (no skewed rotating border-top) */
 @keyframes fanframe-square-orbit {
@@ -1262,11 +1304,11 @@ html[${MODE_ATTR}] strike {
 html[${MODE_ATTR}] a {
   color: var(--ff-ink-blue) !important;
 }
-html[${MODE_ATTR}] :not(pre) > code {
+html[${MODE_ATTR}] code:not(:where(pre *,code *,kbd *,samp *,button *,[role="button"] *)) {
   color: var(--ff-md-code) !important;
   background: var(--ff-md-code-bg) !important;
   border: 1px solid var(--ff-md-code-border) !important;
-  padding: 0.02em 0.36em 0.18em !important;
+  padding: .12em .36em .08em !important;
 }
 html[${MODE_ATTR}] blockquote {
   border-left: 3px solid var(--ff-accent) !important;
@@ -1280,7 +1322,7 @@ html[${MODE_ATTR}] blockquote :where(p, li) {
 html[${MODE_ATTR}] mark {
   background: var(--ff-md-mark-bg) !important;
   color: var(--ff-md-mark) !important;
-  padding: 0.1em 0.3em !important;
+  padding: .06em .28em .1em !important;
 }
 html[${MODE_ATTR}] kbd {
   font-family: var(--xhl-mono, ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace) !important;
@@ -1288,7 +1330,7 @@ html[${MODE_ATTR}] kbd {
   background: var(--ff-md-kbd-bg) !important;
   border: 1px solid var(--ff-md-kbd-border) !important;
   border-bottom: 2px solid var(--ff-md-kbd-bottom) !important;
-  padding: 0.14em 0.42em 0.12em !important;
+  padding: .14em .42em .04em !important;
   font-size: 0.83em !important;
   line-height: 1 !important;
 }
@@ -1327,14 +1369,14 @@ html[${MODE_ATTR}] li input[type="checkbox"] {
 `);
   }
 
-  const xhlScope = ':is([data-testid="assistant-message"], [data-testid="fanframe-rich-message"]) .enrm-text';
+  const chatScope = ':is([data-testid="assistant-message"], [data-testid="fanframe-rich-message"]) .enrm-text';
   const xhlSafe =
     ':not(:where(.enrm-admonition, .enrm-admonition *, [data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-testid^="fanframe-ask-question-"] *, [data-testid^="fanframe-custom-"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
-  const prose = `html[${PROSE_MODE_ATTR}] [data-testid="agent-chat-scroll"] ${xhlScope}`;
+  const prose = `html[${PROSE_MODE_ATTR}] [data-testid="agent-chat-scroll"] ${chatScope}`;
   if (prefs.proseLayering || prefs.xhighlightTrial) {
     // Auto follows the host surface, but its inline paragraph color can still be cold blue.
     parts.push(`
-html[${PROSE_MODE_ATTR}="light"]:not([${BG_ATTR}]) [data-testid="agent-chat-scroll"] ${xhlScope} :is(p, li, dt, dd, td):not(blockquote *, pre *, button *)${xhlSafe} {
+html[${PROSE_MODE_ATTR}="light"]:not([${BG_ATTR}]) [data-testid="agent-chat-scroll"] ${chatScope} :is(p, li, dt, dd, td):not(blockquote *, pre *, button *)${xhlSafe} {
   color: var(--ff-prose-ink) !important;
 }
 `);
@@ -1342,18 +1384,30 @@ html[${PROSE_MODE_ATTR}="light"]:not([${BG_ATTR}]) [data-testid="agent-chat-scro
   if (prefs.markdownPalette || (prefs.xhighlightTrial && prefs.xhighlightBlockHierarchy)) {
     const textLink = `${prose} a:any-link:not(:where(button, [role="button"], [role="doc-noteref"], sup > a, :has(> :is(img, code):only-child)))${xhlSafe}`;
     const codeLink = `${prose} a:any-link:has(> code:only-child):not(:where(button, [role="button"]))${xhlSafe}`;
-    const inlineText = `html[${PROSE_MODE_ATTR}] :is(.enrm-text, .pw-bc-rich, [id="paseo-watch-project-thread"])`;
+    const inlineText = `html[${PROSE_MODE_ATTR}] :is(.enrm-text, .ff-reader-text, .pw-bc-rich, [id="paseo-watch-project-thread"])`;
     const inlineSafe =
       ':not(:where([data-paseo-markdown-tag="pre"], [data-paseo-markdown-tag="pre"] *, [data-paseo-markdown-ignore], [data-paseo-markdown-ignore] *, [data-testid^="fanframe-media-"] *, [data-testid^="fanframe-rich-viz"] *, [data-xhl-ignore], [data-xhl-ignore] *))';
+    const fragment = ':not(:where(pre *, code *, kbd *, samp *, button *, [role="button"] *))';
     parts.push(`
-/* Mirror xHighLight's inline code/kbd baseline and block padding across default prose, admonitions, and Watch cards. */
-${inlineText} code:not(pre *, button *, [role="button"] *)${inlineSafe} {
-  vertical-align: .18em !important;
-  padding-block: .02em .18em !important;
+/* Paseo sets inline font styles and a global UI face. Match the font whose cap height sets the offset. */
+${inlineText} :is(code,samp,kbd)${fragment}${inlineSafe} {
+  font-family: var(--xhl-mono, var(--xhl-mono-stack, ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace)) !important;
+  font-size: .875em !important;
+  line-height: 1 !important;
+  vertical-align: .1em !important;
+  vertical-align: max(1.1px, .4em - .5cap) !important;
 }
-${inlineText} kbd:not(pre *, button *, [role="button"] *)${inlineSafe} {
+${inlineText} code${fragment}${inlineSafe} {
+  padding-block: .12em .08em !important;
+}
+${inlineText} kbd${fragment}${inlineSafe} {
+  font-size: .83em !important;
   vertical-align: .11em !important;
-  padding-block: .14em .12em !important;
+  vertical-align: max(.11em, .425em - .5cap) !important;
+  padding-block: .14em .04em !important;
+}
+${inlineText} mark${fragment}${inlineSafe} {
+  padding-block: .06em .1em !important;
 }
 ${textLink} {
   text-decoration-line: underline !important;
@@ -1374,7 +1428,8 @@ ${codeLink}:is(:hover, :focus) > code {
   }
 
   if (prefs.xhighlightTrial) {
-    const xhlRoot = '[data-testid="agent-chat-scroll"][data-xhl-theme]';
+    const xhlRoot = `:is(${READER_ROOTS})[data-xhl-theme]`;
+    const xhlScope = `:is(${chatScope}, .ff-reader-text)`;
     const xhlReply = `${xhlRoot} ${xhlScope}`;
     parts.push(`
 /* Bridge xHighLight v2.4 Scheme E semantic palette, live OKLCH hue/chroma transform (zero rescan), unified sans + Kaiti quote accent, zero tracking, script-aware leading, NightGarden diamond rule motifs (left rail limited to blockquotes), constant-lightness OKLCH numberBleed halo, mixed media layout, three-line tables, calibrated 3-tier cyclic brightness & lantern while keeping host column width and code/link/card boundaries. */
@@ -1422,10 +1477,14 @@ html[${PROSE_MODE_ATTR}] ${xhlRoot}:is([data-xhl-rhythm="three-stop"], [data-xhl
 /* Chromium can drop the hue of #2f271e in a relative OKLCH conversion.
    Keep the paper ink's 74° hue from xHighLight's palette for both steps. */
 @supports (color: oklch(from black l c h)) {
-  html:is([${BG_ATTR}="paper"], [${BG_ATTR}="parchment"]) ${xhlRoot}[data-xhl-rhythm="adaptive"] {
+  html:is([${BG_ATTR}="paper"], [${BG_ATTR}="parchment"]) ${xhlRoot}:not([data-ff-reader-preview])[data-xhl-rhythm="adaptive"],
+  ${xhlRoot}:is([data-ff-paper="paper"],[data-ff-paper="parchment"])[data-xhl-rhythm="adaptive"] {
     --xhl-step-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d1)) c 74);
     --xhl-dim-ink: oklch(from var(--xhl-primary) calc(l + var(--xhl-d2)) c 74);
   }
+}
+${xhlRoot}::highlight(paseo-fanframe-summary-number) {
+  color: var(--xhl-number, var(--xhl-n));
 }
 ${xhlRoot}::highlight(paseo-fanframe-cycle-mid) {
   color: var(--ff-tier-mid);
@@ -1442,6 +1501,7 @@ ${xhlRoot}::highlight(paseo-fanframe-nb-d2) { color: var(--xhl-nb-d2); }
 ${xhlRoot}::highlight(paseo-fanframe-nb-d3) { color: var(--xhl-nb-d3); }
 ${xhlRoot}::highlight(paseo-fanframe-nb-d4) { color: var(--xhl-nb-d4); }
 @media print, (forced-colors: active) {
+  ${xhlRoot}::highlight(paseo-fanframe-summary-number),
   ${xhlRoot}::highlight(paseo-fanframe-cycle-mid),
   ${xhlRoot}::highlight(paseo-fanframe-cycle-soft),
   ${xhlRoot}::highlight(paseo-fanframe-nb-s1),
@@ -1837,17 +1897,13 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} [data-paseo-markdown-tag="pre"]::afte
   border-inline-end: 1px solid var(--xhl-orn-corner);
   pointer-events: none;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :not(pre) > code${xhlSafe} {
-  font-size: 0.875em !important;
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} code:not(:where(pre *, code *, kbd *, samp *, button *, [role="button"] *))${xhlSafe} {
   padding-inline: 0.36em !important;
   border: 1px solid ${prefs.markdownPalette ? "var(--ff-md-code-border)" : "var(--xhl-rule, var(--xhl-rule-ink))"} !important;
   ${prefs.markdownPalette ? "" : "background-color: var(--xhl-code-bg, var(--xhl-code-fill)) !important;"}
   border-radius: 0 !important;
 }
-${xhlRoot}[data-xhl-hierarchy] ${xhlScope} kbd${xhlSafe} {
-  font-family: var(--xhl-mono, var(--xhl-mono-stack)) !important;
-  font-size: 0.83em !important;
-  line-height: 1 !important;
+${xhlRoot}[data-xhl-hierarchy] ${xhlScope} kbd:not(:where(pre *, code *, kbd *, samp *, button *, [role="button"] *))${xhlSafe} {
   padding-inline: 0.42em !important;
   border-width: 1px 1px 2px !important;
   border-style: solid !important;
@@ -1876,7 +1932,7 @@ ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} :is(del, s, strike)${xhlSafe} {
   text-decoration-thickness: 1px !important;
 }
 ${xhlRoot}[data-xhl-hierarchy] ${xhlScope} mark${xhlSafe} {
-  padding: 0.06em 0.28em !important;
+  padding-inline: .28em !important;
   border-radius: 0 !important;
   ${prefs.markdownPalette ? "" : "background-color: var(--xhl-mark-bg, var(--xhl-mark-fill)) !important;\n  color: var(--xhl-mark, var(--xhl-mark-ink)) !important;"}
 }
@@ -2209,7 +2265,7 @@ function resolveBlockSiblingStep(block: DomElement): number {
   return idx % 3;
 }
 
-function collectProseRanges(block: DomElement): Array<Array<DomStaticRange> | undefined> {
+function collectProseRanges(block: DomElement, summaryOnly: boolean): Array<Array<DomStaticRange> | undefined> {
   let text = "";
   const leaves: Array<[DomText, number, number, boolean]> = [];
   let budget = 1800;
@@ -2232,7 +2288,8 @@ function collectProseRanges(block: DomElement): Array<Array<DomStaticRange> | un
       text += "\n";
       return;
     }
-    if (el.matches(`${PROSE_EXCLUDED},${PROSE_HIDDEN}`)) {
+    if (el.matches(`${PROSE_EXCLUDED},${PROSE_HIDDEN}`) ||
+        (summaryOnly && el.matches('[role="link"],[data-paseo-markdown-tag="code"],[data-paseo-markdown-tag="a"],[data-paseo-markdown-ignore],[data-xhl-ignore]'))) {
       text += "\u0000";
       return;
     }
@@ -2246,10 +2303,23 @@ function collectProseRanges(block: DomElement): Array<Array<DomStaticRange> | un
     }
   }
 
-  visit(block, !block.closest(PROSE_SEMANTIC), 0);
+  // Paseo's ExpandableBadge puts the disclosure first and expanded details in a sibling.
+  if (summaryOnly) {
+    const header = block.querySelector(":scope > div:first-child");
+    const label = header?.querySelector('[role="button"],button') ?? header ?? block;
+    if (label.closest(`${PROSE_HIDDEN},a,code,pre,[role="link"],[data-xhl-ignore]`)) return [];
+    for (let child = label.firstChild; child; child = child.nextSibling) visit(child, true, 0);
+  } else {
+    visit(block, !block.closest(PROSE_SEMANTIC), 0);
+  }
   if (!text || budget < 0 || text.length >= PROSE_BUDGET) return [];
 
-  const tones = computeProseTones(text, resolveBlockSiblingStep(block));
+  const tones = summaryOnly ? new Uint8Array(text.length) : computeProseTones(text, resolveBlockSiblingStep(block));
+  if (summaryOnly) {
+    for (const [from, to, role] of new Scanner().push(text, true)) {
+      if (role === 2 || role === 7) tones.fill(2, from, to);
+    }
+  }
   let rangeCount = 0;
 
   for (const [leafNode, base, size, leafNeutral] of leaves) {
@@ -2279,7 +2349,7 @@ function collectProseRanges(block: DomElement): Array<Array<DomStaticRange> | un
   return buckets;
 }
 
-function mountProseLayer(): () => void {
+function mountProseLayer(summaryOnly = false): () => void {
   const registry = window.CSS?.highlights;
   if (
     !registry ||
@@ -2290,9 +2360,11 @@ function mountProseLayer(): () => void {
     return () => {};
   }
 
-  const channels = PROSE_NAMES.map((name) => (name ? new Highlight() : null));
+  const selector = summaryOnly ? CHAT_ROW_DISCLOSURE_SELECTOR : PROSE_BLOCKS;
+  const names = summaryOnly ? [null, null, "paseo-fanframe-summary-number"] : PROSE_NAMES;
+  const channels = names.map((name) => (name ? new Highlight() : null));
   channels.forEach((hl, i) => {
-    const name = PROSE_NAMES[i];
+    const name = names[i];
     if (hl && name) registry.set(name, hl);
   });
 
@@ -2312,6 +2384,7 @@ function mountProseLayer(): () => void {
   };
 
   const eligible = (el: DomElement) =>
+    (!summaryOnly || !!el.closest(CHAT_SCROLL_SELECTOR)) &&
     !el.closest(PROSE_EXCLUDED) && !el.closest(PROSE_HIDDEN) && !el.closest('[role="navigation"]');
 
   const render = () => {
@@ -2324,7 +2397,7 @@ function mountProseLayer(): () => void {
       if (entry) {
         clearEntry(entry);
         if (entry.visible && el.isConnected && eligible(el)) {
-          entry.ranges = collectProseRanges(el);
+          entry.ranges = collectProseRanges(el, summaryOnly);
           entry.ranges.forEach((ranges, tone) => {
             const channel = channels[tone];
             if (!ranges || !channel) return;
@@ -2380,15 +2453,15 @@ function mountProseLayer(): () => void {
   const scanNode = (node: DomNode) => {
     if (node.nodeType !== 1) return;
     const el = node as DomElement;
-    if (el.matches(PROSE_BLOCKS)) track(el);
-    for (const child of el.querySelectorAll(PROSE_BLOCKS)) track(child);
+    if (el.matches(selector)) track(el);
+    for (const child of el.querySelectorAll(selector)) track(child);
   };
 
   const dropNode = (node: DomNode) => {
     if (node.nodeType !== 1) return;
     const el = node as DomElement;
     if (blocks.has(el)) untrack(el);
-    for (const child of el.querySelectorAll(PROSE_BLOCKS)) {
+    for (const child of el.querySelectorAll(selector)) {
       if (blocks.has(child)) untrack(child);
     }
   };
@@ -2397,13 +2470,18 @@ function mountProseLayer(): () => void {
 
   const observer = new MutationObserver((mutations) => {
     for (const m of mutations) {
-      if (m.type === "characterData") {
-        const parentBlock = m.target.parentElement?.closest(PROSE_BLOCKS);
+      if (m.type === "attributes") {
+        const target = m.target as DomElement;
+        if (blocks.has(target) && !target.matches(selector)) untrack(target);
+        if (target.matches(selector)) track(target);
+      }
+      if (m.type === "characterData" || summaryOnly) {
+        const parentBlock = (m.target.nodeType === 1 ? m.target as DomElement : m.target.parentElement)?.closest(selector);
         if (parentBlock) {
           if (!blocks.has(parentBlock)) track(parentBlock);
           enqueue(parentBlock);
         }
-        continue;
+        if (m.type !== "childList") continue;
       }
       for (const removed of m.removedNodes) dropNode(removed);
       for (const added of m.addedNodes) scanNode(added);
@@ -2414,6 +2492,7 @@ function mountProseLayer(): () => void {
     childList: true,
     subtree: true,
     characterData: true,
+    ...(summaryOnly ? { attributes: true, attributeFilter: ["data-testid"] } : {}),
   });
 
   return () => {
@@ -2423,8 +2502,8 @@ function mountProseLayer(): () => void {
     for (const entry of blocks.values()) clearEntry(entry);
     blocks.clear();
     pending.clear();
-    PROSE_NAMES.forEach((name) => {
-      if (name) registry.delete(name);
+    names.forEach((name, index) => {
+      if (name && registry.get(name) === channels[index]) registry.delete(name);
     });
   };
 }
@@ -2515,9 +2594,12 @@ export function readerOptions(prefs: FanframePrefs): import("./vendor/xhighlight
   };
 }
 
-// Only Markdown blocks in assistant replies opt in. The React renderer owns
-// every text node, selection serialization and the chat's scroll position.
+// One document-wide Highlight registry. The sample is a reader root, never a chat scroll target.
+const PREVIEW_THEME = "data-ff-reader-preview";
+const READER_ROOTS = `[data-testid="agent-chat-scroll"], [${PREVIEW_THEME}]`;
+
 function mountChatReader(): () => void {
+  const stopSummaryNumbers = mountProseLayer(true);
   const registry = window.CSS?.highlights;
   const canCycle =
     !!registry &&
@@ -2588,10 +2670,11 @@ function mountChatReader(): () => void {
     structureVersion: number;
     textVersion: number;
     baseFontSize: string | null;
+    resize: DomResizeObserver | null;
   }
   const readers = new Map<DomElement, ReaderEntry>();
-  const theme = () =>
-    document.documentElement.getAttribute(PROSE_MODE_ATTR) === "light" ? "light" : "dark";
+  const theme = (root: DomElement) =>
+    (root.getAttribute(PREVIEW_THEME) ?? document.documentElement.getAttribute(PROSE_MODE_ATTR)) === "light" ? "light" : "dark";
   const blocks = ':is([data-testid="assistant-message"],[data-testid="fanframe-rich-message"]) .enrm-text :is(p,li,td,th,dt,dd)';
   const exclude = [
     ".katex", ".katex-display", "[data-math-source]", '[role="navigation"]', '[role="toolbar"]',
@@ -2625,10 +2708,7 @@ function mountChatReader(): () => void {
       }
       if (node.nodeType !== 1) return;
       const el = node as DomElement;
-      if (el !== p && el.matches("br")) {
-        flat += "\n";
-        return;
-      }
+      // Match p.textContent offsets. A br contributes no characters.
       const nextSkip = skip || el.matches(CYCLE_SKIP_SELECTOR);
       for (let c = el.firstChild; c; c = c.nextSibling) walk(c, nextSkip);
     };
@@ -2695,7 +2775,7 @@ function mountChatReader(): () => void {
 
     let messages = entry.messages;
     if (!messages) {
-      messages = Array.from(
+      messages = scroll.getAttribute(PREVIEW_THEME) !== null ? [scroll] : Array.from(
         scroll.querySelectorAll(
           '[data-testid="assistant-message"],[data-testid="fanframe-rich-message"]',
         ),
@@ -2731,9 +2811,9 @@ function mountChatReader(): () => void {
       let msgCached = msgParaCache.get(msg);
       if (!msgCached || msgCached.structureVersion !== entry.structureVersion) {
         const paras: DomElement[] = [];
-        for (const p of msg.querySelectorAll(".enrm-text > p")) {
+        for (const p of msg.querySelectorAll(msg === scroll ? ".ff-reader-text > p" : ".enrm-text > p")) {
           if (p.getAttribute("data-xhl-media") !== null) continue;
-          if (p.closest(exclude)) continue;
+          if (p.closest(exclude) || p.closest('[data-xhl-ignore],[hidden],[aria-hidden="true"]')) continue;
           const pKids = p.children;
           if (pKids && pKids.length === 1 && pKids[0]?.tagName === "SPAN") {
             const sKids = pKids[0].children;
@@ -2946,6 +3026,7 @@ function mountChatReader(): () => void {
     const entry = readers.get(scroll);
     if (!entry) return;
     scroll.removeEventListener("scroll", entry.onScroll);
+    entry.resize?.disconnect();
     for (const p of entry.activeParas) clearParaRanges(paraCache.get(p));
     entry.activeParas.clear();
     entry.reader.destroy();
@@ -2959,11 +3040,11 @@ function mountChatReader(): () => void {
     if (!scroll.isConnected || readers.has(scroll)) return;
     const hadStyle = scroll.getAttribute("style") !== null;
     const reader = mountReader(scroll, {
-      blocks,
+      blocks: scroll.getAttribute(PREVIEW_THEME) !== null ? ".ff-reader-text p" : blocks,
       exclude,
       scroller: scroll,
       fallback: false,
-      theme: theme(),
+      theme: theme(scroll),
       watchAttributes: ["data-paseo-markdown-tag", "data-paseo-markdown-ignore", "data-testid"],
       ...readerOptions(activePrefs),
     });
@@ -2978,12 +3059,14 @@ function mountChatReader(): () => void {
       structureVersion: 0,
       textVersion: 0,
       baseFontSize: null,
+      resize: canCycle && typeof ResizeObserver === "function" ? new ResizeObserver(onScroll) : null,
     };
     readers.set(scroll, entry);
+    entry.resize?.observe(scroll);
     syncBaseFontSize(scroll, entry);
     scheduleCycle(true);
   };
-  for (const scroll of document.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
+  for (const scroll of document.querySelectorAll(READER_ROOTS)) attach(scroll);
   const syncPalette = () => {
     if (activeSyncPalette !== syncPalette) return;
     const paletteOpts = {
@@ -2997,7 +3080,7 @@ function mountChatReader(): () => void {
   const observer = new MutationObserver((changes) => {
     let detachedAny = false;
     for (const scroll of Array.from(readers.keys())) {
-      if (scroll.isConnected && scroll.matches(CHAT_SCROLL_SELECTOR)) continue;
+      if (scroll.isConnected && scroll.matches(READER_ROOTS)) continue;
       detach(scroll);
       detachedAny = true;
     }
@@ -3005,15 +3088,25 @@ function mountChatReader(): () => void {
     const structureDirtyScrolls = new Set<DomElement>();
     const textDirtyScrolls = new Set<DomElement>();
     for (const change of changes) {
+      // React may replace or split text nodes without changing textContent.
+      // StaticRanges still reference the old nodes, so invalidate just the edited paragraph.
+      const targetEl =
+        change.target.nodeType === 1
+          ? (change.target as DomElement)
+          : change.target.parentElement;
+      const p = targetEl?.closest("p");
+      const cached = p && paraCache.get(p);
+      if (cached) cached.paintedRaw = undefined;
       if (change.type === "attributes") {
         if (change.target === document.documentElement) {
-          for (const { reader } of readers.values()) reader.update({ theme: theme() });
-        } else {
-          const targetEl = change.target as DomElement;
-          if (targetEl.matches(CHAT_SCROLL_SELECTOR)) {
-            attach(targetEl);
+          for (const [root, { reader }] of readers) reader.update({ theme: theme(root) });
+        } else if (targetEl) {
+          if (targetEl.matches(READER_ROOTS)) {
+            const entry = readers.get(targetEl);
+            if (!entry) attach(targetEl);
+            else if (change.attributeName === PREVIEW_THEME) entry.reader.update({ theme: theme(targetEl) });
           } else {
-            const hostScroll = targetEl.closest(CHAT_SCROLL_SELECTOR);
+            const hostScroll = targetEl.closest(READER_ROOTS);
             if (hostScroll && readers.has(hostScroll)) {
               structureDirtyScrolls.add(hostScroll);
               textDirtyScrolls.add(hostScroll);
@@ -3023,11 +3116,7 @@ function mountChatReader(): () => void {
         }
         continue;
       }
-      const targetEl =
-        change.target.nodeType === 1
-          ? (change.target as DomElement)
-          : change.target.parentElement;
-      const hostScroll = targetEl?.closest(CHAT_SCROLL_SELECTOR) ?? null;
+      const hostScroll = targetEl?.closest(READER_ROOTS) ?? null;
       if (change.type === "characterData") {
         if (hostScroll && readers.has(hostScroll)) {
           textDirtyScrolls.add(hostScroll);
@@ -3046,9 +3135,9 @@ function mountChatReader(): () => void {
       for (const node of change.addedNodes) {
         if (node.nodeType !== 1) continue;
         const el = node as DomElement;
-        if (el.matches(CHAT_SCROLL_SELECTOR)) attach(el);
+        if (el.matches(READER_ROOTS)) attach(el);
         else {
-          for (const scroll of el.querySelectorAll(CHAT_SCROLL_SELECTOR)) attach(scroll);
+          for (const scroll of el.querySelectorAll(READER_ROOTS)) attach(scroll);
         }
       }
     }
@@ -3082,13 +3171,14 @@ function mountChatReader(): () => void {
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["data-testid"],
+    attributeFilter: ["data-testid", PREVIEW_THEME, "data-paseo-markdown-tag", "data-paseo-markdown-ignore", "data-xhl-ignore", "hidden", "aria-hidden"],
   });
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: [MODE_ATTR, PROSE_MODE_ATTR],
   });
   return () => {
+    stopSummaryNumbers();
     if (activeSyncPalette === syncPalette) activeSyncPalette = null;
     if (cycleFrame) window.cancelAnimationFrame(cycleFrame);
     if (bleedFrame) window.cancelAnimationFrame(bleedFrame);
@@ -3587,7 +3677,7 @@ function resolveHostId(entry: WebOpenFileEntry): Promise<string | null> | undefi
   return entry.resolveServerId;
 }
 
-const FANFRAME_WEB_SINGLETON_VERSION = 30;
+const FANFRAME_WEB_SINGLETON_VERSION = 36;
 
 function createWebSingleton(previous?: FanframeWebSingleton): FanframeWebSingleton {
   previous?.teardown();
@@ -5279,9 +5369,9 @@ const VISUALIZE_ICONS_SVG = (() => {
     "trend-up": '<path d="m3 17 6-6 4 4 7-8m-5 0h5v5"/>',
     "trend-down": '<path d="m3 7 6 6 4-4 7 8m-5 0h5v-5"/>',
     calendar:
-      '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/>',
+      '<rect x="3" y="5" width="18" height="16"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v2"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     "chevron-right": '<path d="m9 5 7 7-7 7"/>',
   };
@@ -5290,7 +5380,7 @@ const VISUALIZE_ICONS_SVG = (() => {
     Object.keys(icons)
       .map(
         (name) =>
-          `<symbol id="fanframe-icon-${name}" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</g></symbol>`,
+          `<symbol id="fanframe-icon-${name}" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="butt" stroke-linejoin="miter">${icons[name]}</g></symbol>`,
       )
       .join("") +
     "</defs></svg>"
@@ -5330,7 +5420,26 @@ export function mountVisualizeCard(options: MountVisualizeCardOptions): () => vo
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;" />
 <style>
-*, *::before, *::after { box-sizing: border-box; border-radius: 0; }
+*, *::before, *::after { box-sizing: border-box; }
+/* The first layer wins over !important rules in later card stylesheets. */
+@layer fanframe-geometry {
+  *, *::before, *::after { border-radius: 0 !important; }
+  rect { rx: 0 !important; ry: 0 !important; }
+  rect, line, polyline, polygon, path { stroke-linecap: butt !important; stroke-linejoin: miter !important; }
+  input::-webkit-slider-thumb { border-radius: 0 !important; }
+  input::-webkit-slider-runnable-track { border-radius: 0 !important; }
+  input::-moz-range-thumb { border-radius: 0 !important; }
+  input::-moz-range-track { border-radius: 0 !important; }
+  input::-moz-range-progress { border-radius: 0 !important; }
+  progress::-webkit-progress-bar { border-radius: 0 !important; }
+  progress::-webkit-progress-value { border-radius: 0 !important; }
+  progress::-moz-progress-bar { border-radius: 0 !important; }
+  meter::-webkit-meter-bar { border-radius: 0 !important; }
+  meter::-webkit-meter-optimum-value { border-radius: 0 !important; }
+  meter::-webkit-meter-suboptimum-value { border-radius: 0 !important; }
+  meter::-webkit-meter-even-less-good-value { border-radius: 0 !important; }
+  meter::-moz-meter-bar { border-radius: 0 !important; }
+}
 :root { overflow-x: auto; overflow-y: hidden; background: color-mix(in srgb, var(--fanframe-viz-background) 96%, var(--fanframe-viz-foreground)); color: var(--fanframe-viz-foreground); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; line-height: 1.5; }
 body { margin: 0; overflow-x: auto; overflow-y: hidden; }
 #fanframe-visualize-content {
@@ -5346,14 +5455,73 @@ body { margin: 0; overflow-x: auto; overflow-y: hidden; }
 }
 #fanframe-visualize-content :is(button, select):hover { background: var(--fan-viz-control-hover); }
 #fanframe-visualize-content :is(button, select):focus-visible { border-color: var(--fan-viz-control-focus); }
+#fanframe-visualize-content button { appearance: none; }
+#fanframe-visualize-content :is(progress, meter) {
+  appearance: none; border: 0; background: var(--fanframe-viz-border);
+}
+#fanframe-visualize-content progress:indeterminate { background: var(--fanframe-viz-highlight); }
+@media (prefers-reduced-motion: no-preference) {
+  progress:indeterminate { animation: fanframe-viz-pulse 1s ease-in-out infinite alternate; }
+  @keyframes fanframe-viz-pulse { from { opacity: .35; } to { opacity: .85; } }
+}
+progress::-webkit-progress-bar { background: transparent; }
+progress::-webkit-progress-value { background: var(--fanframe-viz-highlight); }
+progress::-moz-progress-bar { background: var(--fanframe-viz-highlight); }
+meter::-webkit-meter-inner-element { display: block; height: 100%; }
+meter::-webkit-meter-bar { position: static; transform: none; height: 100%; margin: 0; border: 0; background: transparent; }
+meter::-webkit-meter-optimum-value { background: var(--fanframe-viz-highlight); }
+meter::-webkit-meter-suboptimum-value { background: var(--fanframe-viz-series-1); }
+meter::-webkit-meter-even-less-good-value { background: light-dark(#a53330, #ed928a); }
+#fanframe-visualize-content input[type=checkbox] {
+  appearance: none; width: 1em; height: 1em; vertical-align: -0.13em; cursor: pointer;
+  border: 1px solid var(--fanframe-viz-muted); background: var(--fanframe-viz-background);
+}
+#fanframe-visualize-content input[type=checkbox]:is(:checked, :indeterminate) {
+  background: var(--fanframe-viz-highlight); border-color: transparent;
+}
+#fanframe-visualize-content input[type=checkbox]:is(:checked, :indeterminate)::before {
+  content: ""; display: block; width: 100%; height: 100%; background: var(--fanframe-viz-background);
+  clip-path: polygon(8% 51%, 20% 39%, 41% 60%, 80% 18%, 92% 30%, 41% 83%);
+}
+#fanframe-visualize-content input[type=checkbox]:indeterminate::before { clip-path: inset(42% 14%); }
+#fanframe-visualize-content input[type=checkbox]:focus-visible { border-color: var(--fan-viz-control-focus); }
+#fanframe-visualize-content input[type=checkbox]:disabled { opacity: .55; cursor: default; }
+@media (forced-colors: active) {
+  #fanframe-visualize-content input[type=checkbox] { appearance: auto; }
+  #fanframe-visualize-content input[type=checkbox]::before { display: none !important; }
+}
 #fanframe-visualize-content input[type=range] { appearance: none; inline-size: 10em; block-size: 24px; background: none; cursor: pointer; outline: none; }
 #fanframe-visualize-content input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--fan-viz-control-border); }
 #fanframe-visualize-content input[type=range]::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; margin-top: -4.5px; background: var(--fan-viz-control-ink); transform: rotate(45deg); }
-#fanframe-visualize-content input[type=range]:hover::-webkit-slider-thumb { background: var(--fan-viz-control-focus); }
+#fanframe-visualize-content input[type=range]:is(:hover,:focus-visible)::-webkit-slider-thumb { background: var(--fan-viz-control-focus); }
+#fanframe-visualize-content input[type=range]::-moz-range-track { height: 1px; background: var(--fan-viz-control-border); }
+#fanframe-visualize-content input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border: 0; background: var(--fan-viz-control-ink); transform: rotate(45deg); }
+#fanframe-visualize-content input[type=range]:is(:hover,:focus-visible)::-moz-range-thumb { background: var(--fan-viz-control-focus); }
 </style>
 <script>
 (function(){
   var ch = ${channelJson};
+  // Keep legacy Canvas cards square before their first draw, inside this iframe only.
+  [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D, window.Path2D].forEach(function(type){
+    if(type && type.prototype.roundRect) type.prototype.roundRect = type.prototype.rect;
+  });
+  // Inline !important outranks every stylesheet layer. Drop only conflicting overrides.
+  function clearOverrides(el){
+    if(!el.style || !(el.getAttribute('style') || '').includes('!')) return;
+    var style = el.style;
+    Array.from(style).forEach(function(key){
+      if(!style.getPropertyPriority(key)) return;
+      if(/^border-.*radius$/.test(key) || (el.matches('rect') && (key === 'rx' || key === 'ry')) ||
+         (el.matches('rect,line,polyline,polygon,path') && (key === 'stroke-linecap' || key === 'stroke-linejoin'))){
+        style.removeProperty(key);
+      }
+    });
+  }
+  function checkTree(el){
+    if(el.nodeType !== 1) return;
+    clearOverrides(el);
+    el.querySelectorAll('[style*="!"]').forEach(clearOverrides);
+  }
   var frame = 0;
   function measure(){
     frame = 0;
@@ -5368,7 +5536,16 @@ body { margin: 0; overflow-x: auto; overflow-y: hidden; }
   document.addEventListener('DOMContentLoaded', function(){
     var root = document.getElementById('fanframe-visualize-content');
     if(root && typeof ResizeObserver === 'function'){ new ResizeObserver(schedule).observe(root); }
-    if(root && typeof MutationObserver === 'function'){ new MutationObserver(schedule).observe(root, { childList:true, subtree:true, attributes:true, characterData:true }); }
+    if(root && typeof MutationObserver === 'function'){
+      checkTree(root);
+      new MutationObserver(function(changes){
+        changes.forEach(function(change){
+          if(change.attributeName === 'style') clearOverrides(change.target);
+          if(change.type === 'childList') change.addedNodes.forEach(checkTree);
+        });
+        schedule();
+      }).observe(root, { childList:true, subtree:true, attributes:true, characterData:true });
+    }
     schedule();
   }, { once: true });
 })();
@@ -5377,7 +5554,7 @@ body { margin: 0; overflow-x: auto; overflow-y: hidden; }
 <body>${VISUALIZE_ICONS_SVG}<div id="fanframe-visualize-content">${html}</div></body>
 </html>`;
 
-  const iframe = document.createElement("iframe");
+  const iframe = document.createElement("iframe") as DomElement & { readonly contentWindow: unknown };
   iframe.setAttribute("sandbox", "allow-scripts");
   iframe.setAttribute("scrolling", "no");
   iframe.setAttribute("srcdoc", srcdoc);
@@ -5385,15 +5562,18 @@ body { margin: 0; overflow-x: auto; overflow-y: hidden; }
   iframe.style.setProperty("width", "100%");
   iframe.style.setProperty("height", "100%");
   iframe.style.setProperty("border", "0");
+  iframe.style.setProperty("border-radius", "0");
   iframe.style.setProperty("display", "block");
   host.appendChild(iframe);
 
   const onMessage = (rawEvent: unknown) => {
     const ev = rawEvent as {
+      source?: unknown;
       data?: { type?: string; channel?: string; height?: number };
     };
     if (
       ev?.data?.type === "paseo-fanframe:viz:height" &&
+      ev.source != null && ev.source === iframe.contentWindow &&
       ev.data.channel === channel &&
       typeof ev.data.height === "number"
     ) {
