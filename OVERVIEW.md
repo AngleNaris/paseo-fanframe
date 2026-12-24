@@ -2,7 +2,7 @@ FanFrame adds dark and light themes, a compact sidebar and reading controls to P
 
 ## Setup
 
-Use Paseo 0.17.0 or later. Choose FanFrame Dark or FanFrame Light in Settings → Appearance. For the optional project view, choose Status · By Project in Settings → Sidebar. In Settings → Plugins → FanFrame, click the xHighLight wordmark to switch the reader on or off. Preview typography, colors and backgrounds before choosing a reading style. No additional account, token or software is required.
+Use Paseo 0.17.0 or later. Choose FanFrame Dark or FanFrame Light in Settings → Appearance. In Settings → Sidebar, choose Status · By Project with Progress. Edit the project in the host's Projects settings to change its icon. Enable Moonphase 0.3.2 or later (requires Paseo 0.21.5+) on the workspace host to show progress for tracked projects. In Settings → Plugins → FanFrame, click the xHighLight wordmark to switch the reader on or off. Preview typography, colors and backgrounds before choosing a reading style. No additional account, token or software is required.
 
 The themes, project view, question cards and attachment timeline items also work on native mobile clients. The reader, three-column menu styling and interactive chart frames require desktop or web. The reader settings are in Chinese.
 

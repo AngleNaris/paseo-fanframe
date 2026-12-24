@@ -1,7 +1,7 @@
 {
   "name": "paseo-fanframe",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Adds two sharp-cornered themes, xHighLight reading controls, a project sidebar, question cards, cross-device attachments and inline charts and media to Paseo.",
   "license": "MIT",
   "repository": {

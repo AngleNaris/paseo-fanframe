@@ -104,10 +104,13 @@ export function FanframeSettings({ theme, layout }: PluginSurfaceProps) {
         <SettingsCard>
           <View style={{ padding: 12, gap: 6 }}>
             <Text style={{ color: c.foreground, fontSize: 14, fontWeight: "600" }}>
-              状态 · 按项目分组（Status · By Project）
+              状态 · 按项目分组与进度（Status · By Project with Progress）
             </Text>
             <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>
-              可在「设置 → 侧边栏 → 侧边栏视图（Settings → Sidebar → Sidebar view）」切换，顶部暂存近期活跃项目（可自定义时间区间），下方按状态与项目左对齐分组，支持时间 / 工作区首字 / 手动三种排序（支持桌面、网页与手机端）。
+              在「设置 → 侧边栏 → 侧边栏视图」中选择。顶部显示近期活跃项目，支持按时间、工作区首字或手动排序。
+            </Text>
+            <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>
+              在「设置 → 主机 → 项目」中打开项目，点名称旁的铅笔更换图标。启用支持侧栏进度的月相仪后，已跟踪项目的进度会显示在对话标题下方。
             </Text>
           </View>
         </SettingsCard>

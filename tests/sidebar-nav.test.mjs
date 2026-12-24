@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build, stop } from "esbuild";
 import { chromium } from "playwright-core";
-import { fixture, menu, menu0215, phonePlugins0215, topbar } from "./sidebar-fixture.mjs";
+import { fixture, menu, menu0215, phoneControls, phonePlugins0215, topbar } from "./sidebar-fixture.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.FANFRAME_REVIEW_SHOTS === "1" && join(root, "docs/review-shots/topbar-021-fix");
@@ -344,7 +344,40 @@ test("a single 0.21.5 header row keeps the host row layout instead of a grid", a
   await assertClean(page);
 });
 
-test("0.21.5 compact/mobile PhonePluginsGroup (sidebar-plugins) forms a 36px three-column grid and survives collapse/expand", async t => {
+test("compact sidebar keeps host targets and theme feedback without changing the standalone title bar", async t => {
+  const page = await open(t, topbar + phoneControls());
+  const phone = page.getByTestId("leading-region-slot");
+  const native = await measure(page, ".chrome");
+  const controls = phone.locator('[role="button"],button');
+  await page.evaluate(() => {
+    window.clicks = [];
+    for (const el of document.querySelectorAll('[data-testid="leading-region-slot"] :is([role="button"],button)')) {
+      el.addEventListener("click", () => window.clicks.push(el.dataset.testid));
+    }
+    window.remove = FF.installFanframeWeb();
+  });
+  for (const el of await phone.locator(".capsule").all()) {
+    assert.deepEqual(await el.evaluate(n => [n.offsetHeight, getComputedStyle(n).borderWidth]), [40, "0px"]);
+  }
+  const plus = phone.getByTestId("sidebar-global-new-workspace");
+  assert.deepEqual(await plus.evaluate(n => [n.offsetWidth, getComputedStyle(n).backgroundColor]), [48, "rgba(0, 0, 0, 0)"]);
+  assert.equal(await phone.locator("stop").evaluate(n => getComputedStyle(n).stopOpacity), "1");
+  assert.equal(await phone.getByTestId("sidebar-floating-bar-scrim").evaluate(n => getComputedStyle(n.parentElement).opacity), "1");
+  assert.notEqual(await phone.locator("svg:has(stop)").evaluate(n => getComputedStyle(n).maskImage), "none");
+  for (const button of await controls.all()) {
+    assert.ok((await button.boundingBox()).height >= 34);
+    await button.click();
+  }
+  assert.deepEqual(await page.evaluate(() => window.clicks), [
+    "sidebar-hosts-trigger", "sidebar-close", "sidebar-usage", "sidebar-search", "sidebar-settings", "sidebar-more", "sidebar-global-new-workspace",
+  ]);
+  assert.deepEqual(await measure(page, ".chrome"), native);
+  await page.evaluate(() => window.remove());
+  assert.equal(await plus.evaluate(n => getComputedStyle(n).backgroundColor), "rgb(128, 0, 128)");
+  await assertClean(page);
+});
+
+test("phone plugin disclosure shares a 36px row with two entries and survives collapse/expand", async t => {
   const page = await open(t, phonePlugins0215());
   await page.evaluate(() => {
     window.clicks = [];
@@ -379,7 +412,10 @@ test("0.21.5 compact/mobile PhonePluginsGroup (sidebar-plugins) forms a 36px thr
   assert.deepEqual(geo.cells.map(c => c.label), ["月相仪", "观星台"]);
   assert.equal(geo.cells[0].y, geo.cells[1].y);
   assert.ok(geo.cells[0].x < geo.cells[1].x);
-  const expected = (geo.group.w - 8) / 3;
+  const disclosure = await page.getByTestId("sidebar-plugins-header").boundingBox();
+  assert.equal(disclosure.y, geo.cells[0].y);
+  assert.ok(disclosure.x + disclosure.width <= geo.group.x);
+  const expected = (geo.group.w - 4) / 2;
   for (const [i, cell] of geo.cells.entries()) {
     assert.ok(Math.abs(cell.x - (geo.group.x + i * (expected + 4))) < 1.5, `mobile cell ${i} x=${cell.x}`);
     assert.ok(Math.abs(cell.w - expected) < 1.5, `mobile cell ${i} w=${cell.w} vs ${expected}`);
@@ -395,6 +431,12 @@ test("0.21.5 compact/mobile PhonePluginsGroup (sidebar-plugins) forms a 36px thr
     "plugin-sidebar-paseo-moonphase-moonphase",
     "plugin-sidebar-paseo-watch-watchtower",
   ]);
+  const badge = page.locator(".hrow-trailing");
+  const box = await badge.boundingBox();
+  assert.ok(box.width >= 28 && box.height >= 32);
+  await badge.evaluate(el => el.addEventListener("click", () => window.clicks.push("badge")));
+  await badge.click();
+  assert.deepEqual(await page.evaluate(() => window.clicks.slice(2)), ["badge"]);
   // Collapsing "插件" removes sidebar-plugins and cleans up; re-expanding restores the grid.
   await page.evaluate(() => {
     window.savedBody = document.querySelector(".pbody");
@@ -405,6 +447,31 @@ test("0.21.5 compact/mobile PhonePluginsGroup (sidebar-plugins) forms a 36px thr
   await page.evaluate(() => document.querySelector(".pgroup").append(window.savedBody));
   assert.equal(await page.locator('[data-testid="sidebar-plugins"]' + grid).count(), 1);
   assert.equal(await page.locator('.srow[data-ff-sidebar-nav-cell="true"]').count(), 2);
+  await page.evaluate(() => window.remove());
+  await assertClean(page);
+});
+
+test("phone grid returns to three tracks for additional items and preserves full-width widgets", async t => {
+  const page = await open(t, phonePlugins0215());
+  await page.evaluate(() => {
+    window.remove = FF.installFanframeWeb();
+    const rows = document.querySelector(".prows");
+    const third = rows.firstElementChild.cloneNode(true);
+    third.querySelector(".hrow-label").textContent = "Long label ".repeat(10);
+    rows.append(third);
+  });
+  const rows = page.getByTestId("sidebar-plugins");
+  const tracks = () => rows.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  assert.equal(await tracks(), 3);
+  assert.equal(await page.locator("[data-ff-sidebar-nav-pair]").count(), 0);
+  assert.ok((await rows.boundingBox()).y > (await page.locator(".phead").boundingBox()).y);
+  await rows.evaluate(el => {
+    el.lastElementChild.remove();
+    el.lastElementChild.innerHTML = "<button>Custom</button><button>More</button>";
+  });
+  assert.equal(await page.locator("[data-ff-sidebar-nav-custom]").count(), 1);
+  assert.equal(await page.locator("[data-ff-sidebar-nav-pair]").count(), 0);
+  assert.equal((await page.locator("[data-ff-sidebar-nav-custom]").boundingBox()).width, (await rows.boundingBox()).width);
   await page.evaluate(() => window.remove());
   await assertClean(page);
 });

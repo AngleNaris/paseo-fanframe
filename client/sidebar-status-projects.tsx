@@ -21,9 +21,11 @@ import {
   Modal,
   ScrollView,
   TextInput,
+  WorkspaceRowBadge,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as SidebarUI from "@getpaseo/plugin/client/ui";
+import { type ComponentType, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
 import {
   DEFAULT_SIDEBAR_STATUS_VIEW_SETTINGS,
@@ -35,13 +37,14 @@ import {
   makeProjectCollapseKey,
   sidebarStatusViewSettings,
 } from "../shared/sidebar-view";
-import { isDarkColor, readFanframePrefs, subscribeFanframePrefs, syncFanframeThemeMode } from "./web";
+import { progressVisible, useSidebarProgress } from "./sidebar-progress";
+import { isDarkColor, readFanframePrefs, readSidebarPreference, subscribeFanframePrefs, syncFanframeThemeMode } from "./web";
 
 const sidebarMessages = defineTranslations({
   resources: {
     en: {
       view: {
-        title: "Status · By Project",
+        title: "Status · By Project with Progress",
         description:
           "Group conversations by status and project with a configurable recently active staging area.",
       },
@@ -76,6 +79,7 @@ const sidebarMessages = defineTranslations({
         unknown: "Other statuses",
       },
       project: {
+        none: "No project",
         newWorkspace: "New conversation in {{project}}",
         toggle: "Toggle project {{project}}",
         moveUp: "Move project {{project}} up",
@@ -131,7 +135,7 @@ const sidebarMessages = defineTranslations({
     },
     "zh-CN": {
       view: {
-        title: "状态 · 按项目分组",
+        title: "状态 · 按项目分组与进度",
         description: "顶部暂存近期活跃项目，下方按状态与项目左对齐分组，支持自定义时间区间与排序模式。",
       },
       header: {
@@ -165,6 +169,7 @@ const sidebarMessages = defineTranslations({
         unknown: "其他状态",
       },
       project: {
+        none: "无所属项目",
         newWorkspace: "在 {{project}} 中新建对话",
         toggle: "折叠或展开项目 {{project}}",
         moveUp: "上移项目 {{project}}",
@@ -405,6 +410,11 @@ function getWorkspaceLabel(ws: Pick<PluginWorkspaceSnapshot, "title" | "name">):
   return t || ws.name;
 }
 
+// Managed workspaces in Paseo 0.22 can have null project fields despite the 0.17 SDK types.
+function sidebarProjectKey(ws: PluginWorkspaceSnapshot): string {
+  return ws.project?.key ?? `__fanframe_no_project__:${ws.hostId}`;
+}
+
 function compareTextNatural(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 }
@@ -415,7 +425,7 @@ function compareRecencyDesc(a: PluginWorkspaceSnapshot, b: PluginWorkspaceSnapsh
   if (aTime !== null && bTime !== null && aTime !== bTime) return bTime - aTime;
   if (aTime !== null && bTime === null) return -1;
   if (aTime === null && bTime !== null) return 1;
-  const projCmp = compareTextNatural(a.projectDisplayName, b.projectDisplayName);
+  const projCmp = compareTextNatural(a.projectDisplayName ?? "", b.projectDisplayName ?? "");
   if (projCmp !== 0) return projCmp;
   const nameCmp = compareTextNatural(getWorkspaceLabel(a), getWorkspaceLabel(b));
   if (nameCmp !== 0) return nameCmp;
@@ -423,9 +433,10 @@ function compareRecencyDesc(a: PluginWorkspaceSnapshot, b: PluginWorkspaceSnapsh
 }
 
 function compareByNameInitial(a: PluginWorkspaceSnapshot, b: PluginWorkspaceSnapshot): number {
-  const projCmp = compareTextNatural(a.projectDisplayName, b.projectDisplayName);
+  const projCmp = compareTextNatural(a.projectDisplayName ?? "", b.projectDisplayName ?? "");
   if (projCmp !== 0) return projCmp;
-  if (a.project.key !== b.project.key) return a.project.key.localeCompare(b.project.key);
+  const keyCmp = sidebarProjectKey(a).localeCompare(sidebarProjectKey(b));
+  if (keyCmp !== 0) return keyCmp;
   const labelCmp = compareTextNatural(getWorkspaceLabel(a), getWorkspaceLabel(b));
   if (labelCmp !== 0) return labelCmp;
   return a.ref.key.localeCompare(b.ref.key);
@@ -818,6 +829,29 @@ function InlineActionButton({
   );
 }
 
+// ProjectIcon was added after the 0.17 minimum SDK. Keep the old initial on older clients.
+const NativeProjectIcon = (SidebarUI as typeof SidebarUI & {
+  ProjectIcon?: ComponentType<{ project: PluginWorkspaceSnapshot["project"]; displayName: string; size: number }>;
+}).ProjectIcon;
+
+function ProjectMark({ project, name, backgroundColor }: {
+  project?: PluginWorkspaceSnapshot["project"] | null;
+  name: string;
+  backgroundColor: string;
+}) {
+  if (NativeProjectIcon && project?.id && project.hostId) {
+    return <NativeProjectIcon project={project} displayName={name} size={LEADING_SLOT_WIDTH} />;
+  }
+  return (
+    <View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor,
+      alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: "#ffffff", fontSize: 9, fontWeight: "700", lineHeight: 11 }}>
+        {getProjectInitial(name)}
+      </Text>
+    </View>
+  );
+}
+
 const WorkspaceItemRow = memo(function WorkspaceItemRow({
   reference,
   view,
@@ -845,13 +879,16 @@ const WorkspaceItemRow = memo(function WorkspaceItemRow({
   onMove?: (direction: "up" | "down") => void;
   onOpenActions: (ref: WorkspaceRef) => void;
 }) {
-  const { t } = useTranslation(sidebarMessages);
+  const { t, locale } = useTranslation(sidebarMessages);
   const [hovered, setHovered] = useState(false);
 
   const ws = useWorkspace(reference, (item) => ({
     title: item.title,
     name: item.name,
     indicator: item.indicator,
+    project: item.project,
+    projectRootPath: item.projectRootPath,
+    directory: item.directory,
     projectId: item.projectId,
     projectDisplayName: item.projectDisplayName,
     branch: item.branch,
@@ -862,6 +899,7 @@ const WorkspaceItemRow = memo(function WorkspaceItemRow({
     archivingAt: item.archivingAt,
     diffStat: item.diffStat,
   }));
+  const progress = useSidebarProgress(reference.hostId, ws, locale, progressVisible(nowMs));
 
   const handleOpen = useCallback(() => {
     view.navigation.openWorkspace(reference);
@@ -886,14 +924,15 @@ const WorkspaceItemRow = memo(function WorkspaceItemRow({
     ? t("row.archiving")
     : formatRelativeTime(latestMs, nowMs, t("row.justNow"));
 
-  const projectColorName = deriveIdentityColorName(ws.projectId);
+  const projectName = ws.projectDisplayName ?? t("project.none");
+  const projectColorName = deriveIdentityColorName(ws.projectId ?? reference.hostId);
   const projectBg = IDENTITY_BG_COLORS[projectColorName];
   const projectFg = dark ? IDENTITY_FG_DARK[projectColorName] : IDENTITY_FG_LIGHT[projectColorName];
 
   const metaParts: Array<{ key: string; icon?: string; text: string; color?: string }> = [];
   if (showMeta) {
     if (showProjectTag) {
-      metaParts.push({ key: "project", text: ws.projectDisplayName, color: projectFg });
+      metaParts.push({ key: "project", text: projectName, color: projectFg });
     }
     if (hostLabel) {
       metaParts.push({ key: "host", icon: "Server", text: hostLabel });
@@ -915,7 +954,7 @@ const WorkspaceItemRow = memo(function WorkspaceItemRow({
     }
   }
   const hasLabels = showMeta && ws.labels.length > 0;
-  const hasMetaLine = metaParts.length > 0 || hasLabels;
+  const hasMetaLine = metaParts.length > 0 || hasLabels || !!progress;
 
   const showActionControls = view.layout.compact || hovered;
   const rowBg = selected ? c.surface2 : hovered ? c.surface1 : "transparent";
@@ -964,20 +1003,7 @@ const WorkspaceItemRow = memo(function WorkspaceItemRow({
               }}
             >
               <View style={{ position: "relative", width: 16, height: 16 }}>
-                <View
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: 4,
-                    backgroundColor: projectBg,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ color: "#ffffff", fontSize: 9, fontWeight: "700", lineHeight: 11 }}>
-                    {getProjectInitial(ws.projectDisplayName)}
-                  </Text>
-                </View>
+                <ProjectMark project={ws.project} name={projectName} backgroundColor={projectBg} />
                 <WorkspaceStatusVisual
                   bucket={ws.indicator}
                   loading={isArchiving}
@@ -1069,7 +1095,7 @@ const WorkspaceItemRow = memo(function WorkspaceItemRow({
       {hasMetaLine ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t("row.open", { title: label })}
+          accessibilityLabel={[t("row.open", { title: label }), progress?.accessibilityLabel ?? progress?.label].filter(Boolean).join(", ")}
           onPress={handleOpen}
           onLongPress={handleLongPress}
           style={{
@@ -1081,6 +1107,7 @@ const WorkspaceItemRow = memo(function WorkspaceItemRow({
             marginTop: 1,
           }}
         >
+          {progress ? <WorkspaceRowBadge {...progress} /> : null}
           {metaParts.map((part, idx) => (
             <View
               key={part.key}
@@ -1190,7 +1217,7 @@ const ProjectSubGroupSection = memo(function ProjectSubGroupSection({
   }, [onToggleCollapse, group.collapseKey]);
 
   const handleNewWorkspace = useCallback(() => {
-    if (!projectMeta) return;
+    if (!projectMeta?.project) return;
     view.navigation.openProject(projectMeta.project);
   }, [projectMeta, view.navigation]);
 
@@ -1261,20 +1288,7 @@ const ProjectSubGroupSection = memo(function ProjectSubGroupSection({
                 color={c.foregroundMuted}
               />
             ) : (
-              <View
-                style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: 4,
-                  backgroundColor: badgeBg,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text style={{ color: "#ffffff", fontSize: 9, fontWeight: "700", lineHeight: 11 }}>
-                  {getProjectInitial(displayName)}
-                </Text>
-              </View>
+              <ProjectMark project={projectMeta?.project} name={displayName} backgroundColor={badgeBg} />
             )}
           </View>
 
@@ -1338,12 +1352,14 @@ const ProjectSubGroupSection = memo(function ProjectSubGroupSection({
                 />
               </>
             ) : null}
-            <InlineActionButton
-              icon="Plus"
-              label={t("project.newWorkspace", { project: displayName })}
-              theme={view.theme}
-              onPress={handleNewWorkspace}
-            />
+            {projectMeta?.project ? (
+              <InlineActionButton
+                icon="Plus"
+                label={t("project.newWorkspace", { project: displayName })}
+                theme={view.theme}
+                onPress={handleNewWorkspace}
+              />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -1777,6 +1793,8 @@ function WorkspaceActionsModal({
   const trimmedDraft = titleDraft.trim();
   const canSaveRename = !busy && trimmedDraft.length > 0 && trimmedDraft !== currentTitle;
   const isPinned = ws.pinnedAt !== null;
+  const project = ws.project;
+  const projectName = ws.projectDisplayName ?? t("project.none");
   const hostLabel = hostLabelById.get(ws.hostId);
   const statusText =
     ws.indicatorLabel?.trim() || t(`status.${normalizeWorkspaceIndicator(ws.indicator)}`);
@@ -1816,7 +1834,7 @@ function WorkspaceActionsModal({
             {currentTitle}
           </Text>
           <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12 }}>
-            {[ws.projectDisplayName, statusText, hostLabel].filter(Boolean).join(" · ")}
+            {[projectName, statusText, hostLabel].filter(Boolean).join(" · ")}
           </Text>
         </View>
 
@@ -1964,32 +1982,34 @@ function WorkspaceActionsModal({
             </Text>
           </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("actionsModal.newInProject", { project: ws.projectDisplayName })}
-            disabled={busy}
-            onPress={() => {
-              onOpenChange(false);
-              view.navigation.openProject(ws.project);
-            }}
-            style={({ pressed }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              paddingHorizontal: 12,
-              paddingVertical: 9,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: c.border,
-              backgroundColor: pressed ? c.surface2 : c.surface1,
-              opacity: busy ? 0.6 : 1,
-            })}
-          >
-            <Icon name="FolderPlus" size={14} color={c.foreground} />
-            <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, flex: 1 }}>
-              {t("actionsModal.newInProject", { project: ws.projectDisplayName })}
-            </Text>
-          </Pressable>
+          {project ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("actionsModal.newInProject", { project: projectName })}
+              disabled={busy}
+              onPress={() => {
+                onOpenChange(false);
+                view.navigation.openProject(project);
+              }}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 9,
+                borderRadius: 6,
+                borderWidth: 1,
+                borderColor: c.border,
+                backgroundColor: pressed ? c.surface2 : c.surface1,
+                opacity: busy ? 0.6 : 1,
+              })}
+            >
+              <Icon name="FolderPlus" size={14} color={c.foreground} />
+              <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, flex: 1 }}>
+                {t("actionsModal.newInProject", { project: projectName })}
+              </Text>
+            </Pressable>
+          ) : null}
 
           {!confirmingArchive ? (
             <Pressable
@@ -2480,12 +2500,14 @@ function DisplayOptionsModal({
 function HeaderIconButton({
   icon,
   label,
+  compact,
   active = false,
   theme,
   onPress,
 }: {
   icon: string;
   label: string;
+  compact: boolean;
   active?: boolean;
   theme: PluginTheme;
   onPress: () => void;
@@ -2501,8 +2523,8 @@ function HeaderIconButton({
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       style={({ pressed }) => ({
-        width: 24,
-        height: 24,
+        width: compact ? 36 : 24,
+        height: compact ? 36 : 24,
         borderRadius: 4,
         alignItems: "center",
         justifyContent: "center",
@@ -2511,7 +2533,7 @@ function HeaderIconButton({
     >
       <Icon
         name={icon}
-        size={14}
+        size={compact ? 16 : 14}
         color={active ? c.accent : hovered ? c.foreground : c.foregroundMuted}
       />
     </Pressable>
@@ -2574,7 +2596,7 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
       return (
         getWorkspaceLabel(ws).toLowerCase().includes(normalizedQuery) ||
         ws.name.toLowerCase().includes(normalizedQuery) ||
-        ws.projectDisplayName.toLowerCase().includes(normalizedQuery) ||
+        (ws.projectDisplayName ?? t("project.none")).toLowerCase().includes(normalizedQuery) ||
         (ws.branch?.toLowerCase().includes(normalizedQuery) ?? false) ||
         ws.labels.some((tag) => tag.toLowerCase().includes(normalizedQuery)) ||
         hostName.toLowerCase().includes(normalizedQuery)
@@ -2584,21 +2606,23 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
     groupBy: (ws) => {
       const keys: Array<{ key: string; title: string }> = [];
       const bucket = normalizeWorkspaceIndicator(ws.indicator);
+      const projectKey = sidebarProjectKey(ws);
+      const title = ws.projectDisplayName ?? t("project.none");
 
       if (ws.pinnedAt !== null) {
         keys.push({ key: PINNED_GROUP_KEY, title: PINNED_GROUP_KEY });
       } else if (bucket !== "running") {
         // Running conversations live in the top Recently Active staging section (no separate Working group).
         keys.push({
-          key: `${bucket}${BUCKET_PROJECT_SEP}${ws.project.key}`,
-          title: ws.projectDisplayName,
+          key: `${bucket}${BUCKET_PROJECT_SEP}${projectKey}`,
+          title,
         });
       }
 
       if (isWorkspaceInRecentStaging(ws, nowMs, prefs.recentActiveMinutes)) {
         keys.push({
-          key: `${RECENT_SECTION}${BUCKET_PROJECT_SEP}${ws.project.key}`,
-          title: ws.projectDisplayName,
+          key: `${RECENT_SECTION}${BUCKET_PROJECT_SEP}${projectKey}`,
+          title,
         });
       }
       return keys;
@@ -2844,17 +2868,20 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
   const c = view.theme.colors;
   const hasActiveFilter = normalizedQuery.length > 0 || activeHostFilters.length > 0;
   const showRecentSection = recentProjects.length > 0;
+  const compact = view.layout.compact;
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
       <View
+        testID="fanframe-workspace-tools"
         style={{
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          paddingHorizontal: 16,
-          paddingTop: 6,
-          paddingBottom: 4,
+          paddingLeft: 16,
+          paddingRight: compact ? 10 : 16,
+          paddingTop: compact ? 0 : 6,
+          paddingBottom: compact ? 0 : 4,
           gap: 6,
         }}
       >
@@ -2893,6 +2920,7 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
           <HeaderIconButton
+            compact={compact}
             icon="Search"
             label={t("header.searchToggle")}
             active={searchOpen || normalizedQuery.length > 0}
@@ -2906,6 +2934,7 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
           />
           {allVisibleProjectKeys.length > 0 ? (
             <HeaderIconButton
+              compact={compact}
               icon={hasAnyExpandedProject ? "ChevronsDownUp" : "ChevronsUpDown"}
               label={hasAnyExpandedProject ? t("header.collapseAll") : t("header.expandAll")}
               theme={view.theme}
@@ -2913,6 +2942,7 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
             />
           ) : null}
           <HeaderIconButton
+            compact={compact}
             icon="SlidersHorizontal"
             label={t("header.options")}
             active={optionsOpen || activeHostFilters.length > 0}
@@ -3160,10 +3190,26 @@ export function StatusByProjectSidebarView(view: PluginSidebarViewProps) {
 }
 
 export function contributeStatusByProjectSidebarView(client: PluginClientContext) {
-  return client.addSidebarView({
+  const remove = client.addSidebarView({
     id: SIDEBAR_STATUS_PROJECTS_VIEW_ID,
     title: sidebarMessages.message("view.title"),
     description: sidebarMessages.message("view.description"),
     Component: StatusByProjectSidebarView,
   });
+
+  // Paseo 0.22's controller cannot query an unregistered ID. Only migrate
+  // the temporary selection on web/desktop. Let Paseo persist and notify.
+  const controller = (client as PluginClientContext & {
+    sidebarView?: { select(id: string): Promise<void> };
+  }).sidebarView;
+  if (controller && Platform.OS === "web") {
+    try {
+      if (readSidebarPreference("sidebar.view") === "paseo-fanframe/status-by-project-progress") {
+        void controller.select(SIDEBAR_STATUS_PROJECTS_VIEW_ID).catch(() => {});
+      }
+    } catch {
+      // Older controllers may reject selection. The single entry remains selectable.
+    }
+  }
+  return remove;
 }

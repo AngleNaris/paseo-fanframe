@@ -19,7 +19,8 @@ const bundle = await build({
   stdin: {
     contents: readFileSync(source, "utf8") + `
       export { getStatusPresentation, isWorkspaceInRecentStaging, StatusBucketSection,
-        RecentActiveSection, WorkspaceActionsModal, RunningStatusRing };`,
+        RecentActiveSection, WorkspaceActionsModal, RunningStatusRing, compareByNameInitial };
+      export { subscribeProgress, progressVisible } from "./sidebar-progress";`,
     resolveDir: dirname(source), loader: "tsx",
   },
   bundle: true, write: false, jsx: "automatic", platform: "node", format: "cjs",
@@ -38,15 +39,16 @@ function workspace(indicator, key = "w", extra = {}) {
   };
 }
 
-function sidebar(workspaces, dark = true, locale = "en") {
+function sidebar(workspaces, dark = true, locale = "en", compact = false, nativeIcons = true) {
   const theme = { colors: {
     surface0: dark ? "#111111" : "#ffffff", foregroundMuted: "#808080",
     statusWarning: "orange", statusDanger: "red", statusSuccess: "green",
   } };
-  const view = { theme, active: { workspace: null }, layout: { compact: false } };
+  const view = { theme, active: { workspace: null }, layout: { compact } };
   const host = {
-    defineTranslations: identity, useHosts: () => [], useSettings: () => ({}), usePaseo: noop,
+    defineTranslations: def => ({ ...def, message: identity }), useHosts: () => [], useSettings: () => ({}), usePaseo: noop,
     useTranslation: ({ resources }) => ({
+      locale,
       t(key) {
         const value = key.split(".").reduce((obj, field) => obj?.[field], resources[locale]);
         assert.equal(typeof value, "string", "Missing translation: " + key);
@@ -71,10 +73,12 @@ function sidebar(workspaces, dark = true, locale = "en") {
   const modules = {
     "@getpaseo/plugin/client": host,
     "@getpaseo/plugin/client/ui": {
+      ProjectIcon: nativeIcons ? "ProjectIcon" : undefined, WorkspaceRowBadge: "WorkspaceRowBadge",
       Icon: "Icon", ScrollView: "ScrollView", TextInput: "TextInput", useToast: noop,
       Modal: Object.assign(({ open, children }) => open ? children : null, { Content: "Content" }),
     },
     react: {
+      useSyncExternalStore: (_, snapshot) => snapshot(),
       memo: identity, useCallback: identity, useEffect: noop, useMemo: fn => fn(),
       useRef: current => ({ current }),
       useState: init => [typeof init === "function" ? init() : init, noop],
@@ -107,6 +111,149 @@ function sidebar(workspaces, dark = true, locale = "en") {
   });
   return { ...api, render, find, rows, buckets, recent, modal, theme };
 }
+
+test("only the stable view registers and only the retired progress selection migrates", t => {
+  const ui = sidebar([]);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else delete globalThis.localStorage;
+  });
+  const stable = "status-by-project", retired = "paseo-fanframe/status-by-project-progress";
+  for (const saved of [null, "default", "other/status-by-project-progress", "paseo-fanframe/" + stable,
+    retired, "denied", "old-sdk"]) {
+    const selected = [];
+    Object.defineProperty(globalThis, "localStorage", { configurable:true, value: {
+      getItem(key) {
+        if (saved === "denied") throw Error("blocked");
+        return key === "sidebar.view" ? saved : null;
+      },
+    } });
+    const ids = new Set();
+    let registrations = 0;
+    const cleanup = ui.contributeStatusByProjectSidebarView({
+      sidebarView: saved === "old-sdk" ? undefined : { async select(id) { selected.push(id); } },
+      addSidebarView({ id, Component }) {
+        registrations++;
+        assert.equal(Component, ui.StatusByProjectSidebarView);
+        ids.add(id);
+        return () => assert.equal(ids.delete(id), true);
+      },
+    });
+    assert.equal(registrations, 1);
+    assert.deepEqual([...ids], [stable]);
+    assert.deepEqual(selected, saved === retired ? [stable] : []);
+    cleanup();
+    assert.equal(ids.size, 0);
+  }
+});
+
+test("Paseo Show preference is read once per tick and fails open when storage is unavailable", t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else delete globalThis.localStorage;
+  });
+  let reads = 0;
+  const storage = { getItem(key) {
+    reads++;
+    assert.equal(key, "@paseo:app-settings");
+    return JSON.stringify({ sidebarPluginRowBadgeItems: { "paseo-moonphase/moonphase-row-badge": false } });
+  } };
+  Object.defineProperty(globalThis, "localStorage", { configurable:true, value:storage });
+  const ui = sidebar([]);
+  assert.equal(ui.progressVisible(1), false);
+  assert.equal(ui.progressVisible(1), false);
+  assert.equal(reads, 1);
+  storage.getItem = () => { throw Error("storage denied"); };
+  assert.equal(ui.progressVisible(2), true);
+});
+
+test("project groups and pins delegate the exact host reference to Paseo, older clients keep initials", () => {
+  const project = { key: "host/p", hostId: "host", id: "p" };
+  const items = [workspace("done", "a", { project }), workspace("running", "b", { project, pinnedAt: ago(1) })];
+  const ui = sidebar(items);
+  const marks = ui.find(ui.render(), "ProjectIcon");
+  assert.equal(marks.length, 3);
+  for (const mark of marks) {
+    assert.equal(mark.project, project);
+    assert.equal(mark.size, 16);
+    assert.equal(mark.displayName, "Project");
+  }
+  const legacy = sidebar(items, true, "en", false, false);
+  assert.equal(legacy.find(legacy.render(), "Text").filter(p => p.children === "P").length, 3);
+});
+
+test("optional progress is host scoped, accessible without branch metadata, and survives provider reload", t => {
+  const key = Symbol.for("paseo-moonphase.sidebar.v1");
+  const target = { projectId: "p", projectRootPath: "/p", directory: "/p/sub" };
+  const ui = sidebar([workspace("done", "a", target), workspace("running", "b", { ...target, pinnedAt: ago(5) })], true, "zh-CN");
+  const badges = () => ui.find(ui.render(), "WorkspaceRowBadge");
+  assert.equal(badges().length, 0);
+  let attached = 0, updates = 0;
+  const unsubscribe = ui.subscribeProgress("host", () => updates++);
+  t.after(() => { unsubscribe(); delete globalThis[key]; });
+  const { hosts, listeners } = globalThis[key];
+  const provider = {
+    subscribe() { attached++; return () => attached--; },
+    lookup(ws, zh) {
+      return zh && JSON.stringify(ws) === JSON.stringify({ projectId:"p", directory:"/p/sub", projectRootPath:"/p" })
+        ? { label:"85%", accessibilityLabel:"项目进度 85%" } : null;
+    },
+  };
+  hosts.set("other", provider);
+  listeners.forEach(fn => fn());
+  assert.equal(badges().length, 0);
+  hosts.set("host", provider);
+  listeners.forEach(fn => fn());
+  assert.equal(attached, 1);
+  assert.equal(badges().length, 3);
+  assert.ok(ui.find(ui.render(), "Pressable").some(p => p.accessibilityLabel?.includes("项目进度 85%")));
+  provider.lookup = () => { throw Error("unavailable"); };
+  assert.equal(badges().length, 0);
+  assert.equal(ui.rows(ui.render()).length, 3);
+  hosts.clear();
+  listeners.forEach(fn => fn());
+  assert.equal(attached, 0);
+  assert.equal(updates, 2);
+});
+
+test("managed workspaces without projects stay visible and never offer project creation", () => {
+  const noProject = { project: null, projectId: null, projectDisplayName: null };
+  const managed = workspace("done", "managed", noProject);
+  const ui = sidebar([managed], true, "zh-CN", true);
+  assert.equal(ui.rows(ui.render()).length, 1);
+  assert.ok(ui.find(ui.render(), "Text").some(p => p.children === "无所属项目"));
+  assert.ok(!ui.find(ui.render(), "Pressable").some(p => p.accessibilityLabel?.includes("新建对话")));
+  assert.ok(!ui.find(ui.modal(managed), "Icon").some(p => p.name === "FolderPlus"));
+  const regular = workspace("done", "regular");
+  const other = workspace("done", "remote", { ...noProject, hostId: "remote" });
+  const mixed = sidebar([managed, regular, other]);
+  assert.equal(mixed.buckets()[0].data.projects.length, 3);
+  assert.equal(mixed.rows(mixed.render()).length, 3);
+  assert.ok(mixed.find(mixed.modal(regular), "Icon").some(p => p.name === "FolderPlus"));
+  assert.ok(Number.isFinite(ui.compareByNameInitial(managed, other)));
+  assert.ok(Number.isFinite(ui.compareByNameInitial(managed, regular)));
+  managed.indicator = "running";
+  assert.equal(ui.recent().length, 1);
+  managed.pinnedAt = ago(1);
+  assert.equal(ui.rows(ui.render()).length, 2);
+});
+
+test("Workspaces keeps search, collapse and options on larger compact touch targets", () => {
+  for (const compact of [false, true]) {
+    const ui = sidebar([workspace("running")], true, "zh-CN", compact);
+    const header = ui.find(ui.render(), "View").find(p => p.testID === "fanframe-workspace-tools");
+    const buttons = ui.find(header.children, "Pressable");
+    assert.deepEqual(buttons.map(p => p.accessibilityLabel), ["筛选对话", "全部折叠项目小组", "显示选项"]);
+    for (const button of buttons) {
+      const { width, height } = button.style({ pressed: false });
+      assert.equal(width, compact ? 36 : 24);
+      assert.equal(height, width);
+      assert.equal(typeof button.onPress, "function");
+    }
+  }
+});
 
 const states = [
   ["needs_input", "CircleAlert", "orange", "Needs input", "等待输入"],

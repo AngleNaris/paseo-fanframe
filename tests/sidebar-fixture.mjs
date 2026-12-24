@@ -69,7 +69,7 @@ export function menu0215(items = [
 export function phonePlugins0215(items = [
   ["plugin-sidebar-paseo-moonphase-moonphase", "月相仪", ""],
   ["plugin-sidebar-paseo-watch-watchtower", "观星台",
-    '<div class="hrow-trailing"><div class="hrow-badge"><span>5</span></div></div>'],
+    '<div class="hrow-trailing" tabindex="0"><div class="hrow-badge"><span>5</span></div></div>'],
 ], { collapsed = false } = {}) {
   const rows = items.map(([id, label, trailing = ""]) =>
     `<div class="srow"><div class="hrow-inline"><div class="hrow-row hrow-row-touch">
@@ -85,6 +85,35 @@ export function phonePlugins0215(items = [
       ${body}
     </div>
   </div>`;
+}
+
+// PhoneListTopView and FloatingBar landmarks from the 0.21.5 compact shell.
+export function phoneControls() {
+  return `<div data-testid="compact-shell"><div data-testid="leading-region-slot">
+    <div style="padding-top:8px"><div style="display:flex;justify-content:space-between">
+      <div data-testid="sidebar-phone-logo">Paseo</div>
+      <div class="capsule" data-testid="sidebar-phone-top-capsule">
+        <div>${control("sidebar-hosts-trigger", "menu", "Hosts")}</div>
+        ${control("sidebar-close", "close", "关闭")}
+      </div>
+    </div></div>
+    <div style="padding:4px 8px"><div><button data-testid="sidebar-usage" style="min-height:44px">5h / wk</button></div></div>
+    <div data-testid="sidebar-floating-bar">
+      <div style="opacity:.7"><div data-testid="sidebar-floating-bar-scrim"><svg width="100%" height="108">
+        <defs><linearGradient id="fade"><stop offset="1" stop-opacity="0"/></linearGradient></defs>
+      </svg></div></div>
+      <div class="actions">
+        <div><div class="capsule">${control(...search)}${control("sidebar-settings", "menu", "设置")}${control("sidebar-more", "history", "更多")}</div></div>
+        <div class="spacer"></div><div style="display:contents">${control(...create)}</div>
+      </div>
+    </div>
+    <style>
+      .capsule { display:flex; align-items:center; height:48px; padding:0 3px; border:1px solid grey; background:#333 }
+      .capsule [role=button] { width:40px; height:40px }
+      [data-testid=sidebar-floating-bar] .actions { margin:0; padding:0 16px }
+      [data-testid=sidebar-floating-bar] [data-testid=sidebar-global-new-workspace] { width:48px; height:48px; background:purple }
+    </style>
+  </div></div>`;
 }
 
 export function fixture(header) {
@@ -118,7 +147,8 @@ export function fixture(header) {
       .hrow-content { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center;
         gap: 8px; min-height: 28px; padding: 4px 8px; pointer-events: none }
       .hrow-label { flex-shrink: 1; white-space: nowrap }
-      .hrow-trailing { display: flex; align-items: center; gap: 4px; padding-right: 8px }
+      /* RN Web View paints the interactive trailing slot above the absolute press layer. */
+      .hrow-trailing { position: relative; z-index: 0; display: flex; align-items: center; gap: 4px; padding-right: 8px }
       .hrow-badge { min-width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
         background: #8b7ce0; color: #101216; font: 600 11px/16px "Segoe UI"; padding: 0 5px }
       .phone-logo-bar { height: 48px; display: flex; align-items: center; padding: 8px 16px 0 }

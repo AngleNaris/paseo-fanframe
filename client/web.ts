@@ -547,6 +547,16 @@ function normalizeHueShiftRatio(value: number): number {
   return mod === 1 ? 0 : mod;
 }
 
+export function readSidebarPreference(key: "sidebar.view" | "@paseo:app-settings"): string | null {
+  if (Platform.OS !== "web") return null;
+  try {
+    const scope = globalThis as { localStorage?: { getItem(key: string): string | null } };
+    return scope.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function readFanframePrefs(): FanframePrefs {
   if (Platform.OS !== "web") return { ...DEFAULT_PREFS };
   try {
@@ -1064,9 +1074,88 @@ const LIGHT_MARKDOWN_TOKENS = `
   --ff-md-kbd-border: #c8cfd9;
   --ff-md-kbd-bottom: #aeb7c5;`;
 
+// Paseo 0.21.5/6 PhoneListTopView and FloatingBar. The drawer can be mounted
+// offscreen, so match its own landmarks rather than measuring viewport width.
+function phoneSidebarStyles(): string {
+  const phone = `html[${MODE_ATTR}] [data-testid="compact-shell"] [data-testid="leading-region-slot"]`;
+  const top = `${phone} [data-testid="sidebar-phone-top-capsule"]`;
+  const bar = `${phone} [data-testid="sidebar-floating-bar"]`;
+  const create = `${bar} [data-testid="sidebar-global-new-workspace"]`;
+  const tools = `:is(${top}, ${bar}) :is([data-testid="sidebar-display-preferences-menu"],
+    [data-testid="sidebar-hosts-trigger"], [data-testid="sidebar-close"],
+    [data-testid="sidebar-search"], [data-testid="sidebar-settings"], [data-testid="sidebar-more"])`;
+  return `
+${phone} div:has(> div > [data-testid="sidebar-phone-logo"]) {
+  padding-top: 4px !important;
+  margin-bottom: 0 !important;
+}
+${phone} div:has(> [data-testid="sidebar-phone-logo"]) {
+  height: auto !important;
+  min-height: 40px !important;
+  padding-right: 8px !important;
+}
+${top},
+${bar} div:has(> [data-testid="sidebar-search"]):has(> [data-testid="sidebar-settings"]) {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  height: 40px !important;
+}
+${tools} svg {
+  width: 19px !important;
+  height: 19px !important;
+}
+${bar} div:has(> div > [data-testid="sidebar-global-new-workspace"]) {
+  padding-inline: 8px 4px !important;
+}
+${phone} div:has(> div > [data-testid="sidebar-usage"]) {
+  padding-block: 0 !important;
+}
+${phone} [data-testid="sidebar-usage"] {
+  min-height: 34px !important;
+}
+${phone} div:has(> :is([data-testid="sidebar-plugins-header"],
+    [data-testid="sidebar-pinned-section-header"], [data-testid="sidebar-workspaces-section-header"])) {
+  padding-block: 7px !important;
+  min-height: 30px !important;
+}
+${phone} div:has(> [data-testid="sidebar-plugins"]) {
+  padding-block: 0 !important;
+}
+/* The native fade assumes opaque capsules. Keep the host's theme color
+   solid under the controls, fading only over the optional list overhang. */
+${bar} > div:has(> [data-testid="sidebar-floating-bar-scrim"]) {
+  opacity: 1 !important;
+}
+${bar} [data-testid="sidebar-floating-bar-scrim"] svg:has(stop) {
+  mask-image: linear-gradient(to bottom, transparent, black clamp(0px, 100% - 60px, 48px));
+}
+${bar} [data-testid="sidebar-floating-bar-scrim"] svg stop {
+  stop-opacity: 1 !important;
+}
+/* Preserve the launcher's rotating glyph, press overlay and long-press anchor. */
+${create} {
+  border-color: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+html[${MODE_ATTR}="dark"] [data-testid="sidebar-floating-bar"] { --ff-new-ink: #c3a0e0; }
+html[${MODE_ATTR}="light"] [data-testid="sidebar-floating-bar"] { --ff-new-ink: #6f4c91; }
+${create} svg, ${create} svg path {
+  stroke: var(--ff-new-ink) !important;
+  stroke-width: 2.25 !important;
+}
+:is(${tools}, ${create}, ${phone} [data-ff-sidebar-nav-press],
+    ${phone} [data-testid="fanframe-workspace-tools"] [role="button"]):is(:focus-visible, :active) {
+  background-color: rgba(145, 109, 176, 0.19) !important;
+}
+`;
+}
+
 function buildStylesheet(prefs: FanframePrefs): string {
   const parts: string[] = [];
-  parts.push(buildProseSurfaceRules());
+  parts.push(buildProseSurfaceRules(), phoneSidebarStyles());
 
   parts.push(`
 /* FanFrame: Clear context-window usage ring (composer bottom-right) */
@@ -2054,6 +2143,7 @@ html[${PROSE_MODE_ATTR}]::highlight(paseo-fanframe-soft) { color: var(--ff-tier-
   if (prefs.sidebarNavGrid) {
     const navScroll = `html[${MODE_ATTR}] ${SIDEBAR_NAV_SCROLL}`;
     const navPlugins = `html[${MODE_ATTR}] ${SIDEBAR_PLUGINS_GROUP}`;
+    const pair = `html[${MODE_ATTR}] [data-ff-sidebar-nav-pair-wrap="true"]`;
     const nav = `html[${MODE_ATTR}] :is(${SIDEBAR_NAV_SCROLL}, ${SIDEBAR_PLUGINS_GROUP})`;
     parts.push(`
 /* Wide sidebar renders plugin rows in sidebar-nav-scroll; compact/mobile renders them in
@@ -2076,6 +2166,38 @@ ${navPlugins}[data-ff-sidebar-nav-grid="true"] {
   padding-left: 0 !important;
   padding-right: 0 !important;
   align-items: stretch !important;
+}
+/* Only two standard destinations fit beside the disclosure. Keep the other
+   layouts (including full-width custom rows) independent of wrapper depth. */
+${pair} {
+  display: grid !important;
+  grid-template-columns: fit-content(30%) minmax(0, 1fr) !important;
+  align-items: center !important;
+}
+${pair} > [data-ff-sidebar-nav-pair-head="true"] {
+  margin-inline: 0 !important;
+  padding: 8px !important;
+  min-height: 36px !important;
+}
+${pair} > [data-ff-sidebar-nav-pair-body="true"] {
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+${pair} [data-ff-sidebar-nav-pair] {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  padding-bottom: 0 !important;
+}
+/* A focusable trailing badge has its own action beside the press layer. */
+${pair} [data-ff-sidebar-nav-content] + [tabindex="0"] {
+  min-width: 28px !important;
+  min-height: 32px !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+/* These two companion glyphs include their own square frame in the SVG. */
+${navPlugins} :is([data-testid^="plugin-sidebar-paseo-moonphase-"],
+    [data-testid^="plugin-sidebar-paseo-watch-"]) + [data-ff-sidebar-nav-content] svg > rect[x="2.25"][width="19.5"] {
+  display: none !important;
 }
 ${navScroll} [data-ff-sidebar-nav-custom="true"] {
   grid-column: 1 / -1 !important;
@@ -3974,6 +4096,10 @@ const SIDEBAR_PLUGINS_GROUP = '[data-testid="sidebar-plugins"]';
 const SIDEBAR_NAV_ROOT = `${SIDEBAR_NAV_SCROLL},${SIDEBAR_PLUGINS_GROUP}`;
 const SIDEBAR_NAV_ATTRS = [
   "data-ff-sidebar-nav-grid",
+  "data-ff-sidebar-nav-pair",
+  "data-ff-sidebar-nav-pair-wrap",
+  "data-ff-sidebar-nav-pair-head",
+  "data-ff-sidebar-nav-pair-body",
   "data-ff-sidebar-nav-custom",
   "data-ff-sidebar-nav-full",
   "data-ff-sidebar-nav-cell",
@@ -4228,6 +4354,27 @@ function mountSidebarNavGrid(): () => void {
           }
         }
       }
+      if (root.matches(SIDEBAR_PLUGINS_GROUP) && items.length === 2 &&
+          items.every(item => nextMarkedAttrs.get(item)?.has("data-ff-sidebar-nav-cell"))) {
+        markActive(gridEl, "data-ff-sidebar-nav-pair");
+        const pairBody = gridEl.parentElement;
+        const pairWrap = pairBody?.parentElement;
+        if (pairBody?.tagName === "DIV" && pairWrap?.tagName === "DIV" && pairWrap.children) {
+          let pairHead: DomElement | null = null;
+          for (const child of pairWrap.children) {
+            if (child === pairBody || child.tagName !== "DIV") continue;
+            if (child.querySelector(':scope > [data-testid="sidebar-plugins-header"]')) {
+              pairHead = child;
+              break;
+            }
+          }
+          if (pairHead) {
+            markActive(pairWrap, "data-ff-sidebar-nav-pair-wrap");
+            markActive(pairHead, "data-ff-sidebar-nav-pair-head");
+            markActive(pairBody, "data-ff-sidebar-nav-pair-body");
+          }
+        }
+      }
     }
 
     // Clear stale attributes from elements no longer part of a sidebar nav grid or whose role changed.
@@ -4279,7 +4426,7 @@ function mountSidebarNavGrid(): () => void {
         rec.target.nodeType === 1 ? (rec.target as DomElement) : rec.target.parentElement;
       if (target?.closest(CHAT_SCROLL_SELECTOR)) continue;
       if (rec.type === "attributes") return true;
-      if (target?.closest(SIDEBAR_NAV_ROOT)) return true;
+      if (target?.closest(SIDEBAR_NAV_ROOT) || target?.closest('[data-testid="sidebar-plugins-header"]')) return true;
       for (const node of rec.addedNodes) {
         if (node.nodeType !== 1) continue;
         const el = node as DomElement;
